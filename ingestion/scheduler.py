@@ -1,0 +1,328 @@
+"""
+ingestion/scheduler.py
+-----------------------
+Automatically collects data from all platforms on a schedule.
+Uses APScheduler (no Celery, no Redis, no Docker needed).
+
+Like a cron job, but running inside our Python app.
+"""
+
+import os
+from datetime import datetime
+from typing import List, Optional
+from loguru import logger
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.interval import IntervalTrigger
+from dotenv import load_dotenv
+
+from ingestion.connectors.twitter_connector import twitter_connector
+from ingestion.connectors.telegram_connector import telegram_connector
+from ingestion.connectors.reddit_connector import reddit_connector
+from ingestion.connectors.youtube_connector import youtube_connector
+from shared.schemas import RawPost
+
+load_dotenv()
+
+# ── In-memory store for recently collected posts ───────────────
+# Fast in-memory cache for recent UI views (capped at 1000 items)
+recent_posts: List[RawPost] = []
+MAX_MEMORY_POSTS = 1000  # Keep memory footprint small
+
+
+def save_posts_to_memory(posts: List[RawPost]) -> None:
+    """
+    Adds newly collected posts to our in-memory cache.
+    Trims the list to MAX_MEMORY_POSTS to prevent memory bloat.
+    """
+    global recent_posts
+    recent_posts.extend(posts)
+
+    if len(recent_posts) > MAX_MEMORY_POSTS:
+        recent_posts = recent_posts[-MAX_MEMORY_POSTS:]
+
+    logger.info(f"📦 Memory cache: {len(recent_posts)} posts total")
+
+
+def save_posts_to_db(posts: List[RawPost]) -> None:
+    """
+    Saves posts to SQLite / Supabase database.
+    Checks for duplicates by (platform, post_id). Safe with empty lists.
+    """
+    if not posts:
+        return
+
+    try:
+        from database.db import SessionLocal
+        from database.models import RawPostDB
+
+        db = SessionLocal()
+        saved = 0
+
+        for post in posts:
+            # Check if post already exists to prevent duplicate rows
+            existing = (
+                db.query(RawPostDB)
+                .filter_by(platform=post.platform, post_id=post.post_id)
+                .first()
+            )
+
+            if existing:
+                continue
+
+            db_post = RawPostDB(
+                record_id=post.record_id,
+                platform=post.platform,
+                collected_at=post.collected_at,
+                post_id=post.post_id,
+                user_id_hashed=post.user_id_hashed,
+                content=post.content,
+                language=post.language,
+                location_raw=post.location_raw,
+                hashtags=post.hashtags,
+                mentions=post.mentions,
+                likes=post.engagement.likes,
+                shares=post.engagement.shares,
+                replies=post.engagement.replies,
+                views=post.engagement.views,
+                media_type=post.media_type,
+                parent_post_id=post.parent_post_id,
+                raw_metadata=post.raw_metadata,
+            )
+            db.add(db_post)
+            saved += 1
+
+        db.commit()
+        db.close()
+
+        logger.success(f"💾 Saved {saved} new posts to database")
+
+    except Exception as e:
+        logger.error(f"Database save error: {e}")
+
+
+# ── Default search queries per platform ───────────────────────
+TWITTER_QUERIES = [
+    q.strip()
+    for q in os.getenv(
+        "TWITTER_QUERIES", "AI technology,climate change,crypto"
+    ).split(",")
+    if q.strip()
+]
+
+REDDIT_SUBREDDITS = [
+    s.strip()
+    for s in os.getenv(
+        "REDDIT_SUBREDDITS", "technology,worldnews,science"
+    ).split(",")
+    if s.strip()
+]
+
+TELEGRAM_CHANNELS = [
+    c.strip()
+    for c in os.getenv("TELEGRAM_CHANNELS", "").split(",")
+    if c.strip()
+]
+
+YOUTUBE_QUERIES = [
+    y.strip()
+    for y in os.getenv(
+        "YOUTUBE_QUERIES", "artificial intelligence 2024,technology news"
+    ).split(",")
+    if y.strip()
+]
+
+
+# ── Individual job functions ───────────────────────────────────
+
+def collect_twitter() -> None:
+    """Fetches tweets for all configured search queries."""
+    logger.info("⏰ [Scheduler] Running Twitter collection job...")
+    all_posts: List[RawPost] = []
+
+    for query in TWITTER_QUERIES:
+        if query:
+            posts = twitter_connector.fetch_recent_tweets(query, max_results=50)
+            all_posts.extend(posts)
+
+    if all_posts:
+        save_posts_to_memory(all_posts)
+        save_posts_to_db(all_posts)
+
+    logger.info(f"[Twitter] Job done. Collected {len(all_posts)} posts.")
+
+
+def collect_telegram() -> None:
+    """Fetches messages from configured public Telegram channels."""
+    logger.info("⏰ [Scheduler] Running Telegram collection job...")
+
+    if not TELEGRAM_CHANNELS:
+        logger.info(
+            "[Telegram] No channels configured. Set TELEGRAM_CHANNELS in .env"
+        )
+        return
+
+    posts = telegram_connector.fetch_multiple_channels(
+        TELEGRAM_CHANNELS, limit_per_channel=30
+    )
+
+    if posts:
+        save_posts_to_memory(posts)
+        save_posts_to_db(posts)
+
+    logger.info(f"[Telegram] Job done. Collected {len(posts)} messages.")
+
+
+def collect_reddit() -> None:
+    """Fetches posts from configured subreddits."""
+    logger.info("⏰ [Scheduler] Running Reddit collection job...")
+
+    posts = reddit_connector.fetch_multiple_subreddits(
+        REDDIT_SUBREDDITS, limit_each=25
+    )
+
+    if posts:
+        save_posts_to_memory(posts)
+        save_posts_to_db(posts)
+
+    logger.info(f"[Reddit] Job done. Collected {len(posts)} posts.")
+
+
+def collect_youtube() -> None:
+    """Fetches comments from YouTube videos about configured queries."""
+    logger.info("⏰ [Scheduler] Running YouTube collection job...")
+    all_posts: List[RawPost] = []
+
+    for query in YOUTUBE_QUERIES:
+        if query:
+            posts = youtube_connector.fetch_comments_for_query(
+                query, videos_count=3, comments_per_video=30
+            )
+            all_posts.extend(posts)
+
+    if all_posts:
+        save_posts_to_memory(all_posts)
+        save_posts_to_db(all_posts)
+
+    logger.info(f"[YouTube] Job done. Collected {len(all_posts)} comments.")
+
+
+# ── Scheduler setup ───────────────────────────────────────────
+
+# Create background scheduler instance
+scheduler = BackgroundScheduler(
+    job_defaults={
+        "coalesce": True,       # Merge missed execution runs into one
+        "max_instances": 1,     # Prevent concurrent duplicate executions of the same job
+    }
+)
+
+
+def setup_scheduler() -> BackgroundScheduler:
+    """
+    Sets up all recurring collection jobs with their execution intervals.
+    Returns the configured scheduler (not yet started).
+
+    Schedule:
+        Twitter:  every 10 minutes
+        Telegram: every 5 minutes
+        Reddit:   every 15 minutes
+        YouTube:  every 30 minutes
+    """
+    # Twitter — runs every 10 minutes
+    scheduler.add_job(
+        func=collect_twitter,
+        trigger=IntervalTrigger(minutes=10),
+        id="twitter_job",
+        name="Twitter Data Collection",
+        replace_existing=True,
+    )
+
+    # Telegram — runs every 5 minutes
+    scheduler.add_job(
+        func=collect_telegram,
+        trigger=IntervalTrigger(minutes=5),
+        id="telegram_job",
+        name="Telegram Data Collection",
+        replace_existing=True,
+    )
+
+    # Reddit — runs every 15 minutes
+    scheduler.add_job(
+        func=collect_reddit,
+        trigger=IntervalTrigger(minutes=15),
+        id="reddit_job",
+        name="Reddit Data Collection",
+        replace_existing=True,
+    )
+
+    # YouTube — runs every 30 minutes
+    scheduler.add_job(
+        func=collect_youtube,
+        trigger=IntervalTrigger(minutes=30),
+        id="youtube_job",
+        name="YouTube Data Collection",
+        replace_existing=True,
+    )
+
+    logger.info("📅 All collection jobs registered with scheduler")
+    return scheduler
+
+
+def start_scheduler() -> None:
+    """Start the background scheduler."""
+    if not scheduler.running:
+        setup_scheduler()
+        scheduler.start()
+        logger.success(
+            "🚀 Scheduler started! Data collection running in background."
+        )
+        logger.info(
+            "Scheduled intervals:\n"
+            "  • Twitter  → every 10 minutes\n"
+            "  • Telegram → every 5 minutes\n"
+            "  • Reddit   → every 15 minutes\n"
+            "  • YouTube  → every 30 minutes"
+        )
+
+
+def stop_scheduler() -> None:
+    """Stop the background scheduler cleanly."""
+    if scheduler.running:
+        scheduler.shutdown(wait=False)
+        logger.info("⏹️ Scheduler stopped.")
+
+
+def get_recent_posts(
+    platform: Optional[str] = None,
+    limit: int = 100,
+) -> List[RawPost]:
+    """
+    Returns recent posts from the memory cache.
+
+    Args:
+        platform: Filter by platform name, or None for all platforms
+        limit:    Maximum number of posts to return (default: 100)
+    """
+    posts = recent_posts
+
+    if platform:
+        posts = [p for p in posts if p.platform == platform]
+
+    # Return most recent posts first
+    return list(reversed(posts))[:limit]
+
+
+__all__ = [
+    "recent_posts",
+    "save_posts_to_memory",
+    "save_posts_to_db",
+    "collect_twitter",
+    "collect_telegram",
+    "collect_reddit",
+    "collect_youtube",
+    "scheduler",
+    "setup_scheduler",
+    "start_scheduler",
+    "stop_scheduler",
+    "get_recent_posts",
+]

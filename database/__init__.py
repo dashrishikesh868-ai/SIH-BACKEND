@@ -1,25 +1,30 @@
 """
-Database access clients for PostgreSQL, MongoDB, and Redis.
+database/__init__.py
+--------------------
+Database models and SQLAlchemy session utilities.
 """
 
-from database.postgres_client import PostgreSQLClient, db
-from database.mongo_client import (
-    MongoDBClient,
-    mongo,
-    COLLECTION_RAW_POSTS,
-    COLLECTION_USER_PROFILES,
-    COLLECTION_NETWORK_CACHE,
+from database.db import engine, SessionLocal, Base, get_db, create_all_tables, drop_all_tables
+from database.models import (
+    RawPostDB,
+    UserProfileDB,
+    SentimentResultDB,
+    DemographicProfileDB,
+    TrendSnapshotDB,
+    NetworkEdgeDB,
 )
-from database.redis_client import RedisClient, redis_client
 
 __all__ = [
-    "PostgreSQLClient",
-    "db",
-    "MongoDBClient",
-    "mongo",
-    "COLLECTION_RAW_POSTS",
-    "COLLECTION_USER_PROFILES",
-    "COLLECTION_NETWORK_CACHE",
-    "RedisClient",
-    "redis_client",
+    "engine",
+    "SessionLocal",
+    "Base",
+    "get_db",
+    "create_all_tables",
+    "drop_all_tables",
+    "RawPostDB",
+    "UserProfileDB",
+    "SentimentResultDB",
+    "DemographicProfileDB",
+    "TrendSnapshotDB",
+    "NetworkEdgeDB",
 ]
