@@ -189,6 +189,20 @@ def get_recent_collected_posts(
     )
 
 
+@router.get("/connectors/twitter/test", response_model=APIResponse)
+def test_twitter_credentials() -> APIResponse:
+    """
+    Tests your configured Twitter credentials directly against the Twitter/X API.
+    Returns account information and authentication status.
+    """
+    status = twitter_connector.verify_account()
+    return APIResponse(
+        success=status.get("authenticated", False),
+        message=status.get("message", "Twitter authentication test completed"),
+        data=status,
+    )
+
+
 @router.get("/stats", response_model=APIResponse)
 def get_collection_stats() -> APIResponse:
     """
