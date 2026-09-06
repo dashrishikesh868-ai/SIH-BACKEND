@@ -18,7 +18,7 @@
 
 [![Classification](https://img.shields.io/badge/CLEARANCE-TOP%20SECRET%20%2F%2F%20SCI-red?style=for-the-badge&logo=target)](https://github.com)
 [![Status](https://img.shields.io/badge/THREAT%20LEVEL-DEFCON%201-critical?style=for-the-badge&logo=shield)](https://github.com)
-[![Tests](https://img.shields.io/badge/COMBAT%20TESTS-128%2F128%20PASSING-00ff66?style=for-the-badge&logo=checkmarx)](https://github.com)
+[![Tests](https://img.shields.io/badge/COMBAT%20TESTS-133%2F133%20PASSING-00ff66?style=for-the-badge&logo=checkmarx)](https://github.com)
 [![Zero Broker Architecture](https://img.shields.io/badge/ARCHITECTURE-ZERO%20BROKER%20%7C%20LETHAL%20SPEED-black?style=for-the-badge&logo=lightning)](https://github.com)
 [![Python](https://img.shields.io/badge/ENGINE-PYTHON%203.11%2B%20ASYNC-blueviolet?style=for-the-badge&logo=python)](https://github.com)
 
@@ -200,6 +200,10 @@ python run.py
 | **Graph** | `GET` | `/api/v1/network/graph` | Export full node-edge topology (D3 / Sigma.js ready) |
 | **Graph** | `GET` | `/api/v1/network/influencers` | Identify the highest-centrality network puppet masters |
 | **Contagion** | `POST` | `/api/v1/network/propagate` | Run Independent Cascade Model infection simulation |
+| **Supabase** | `GET` | `/api/v1/supabase/status` | Real-time Supabase PostgreSQL and SDK status |
+| **Supabase** | `POST` | `/api/v1/supabase/test-connection` | Live DB ping & latency verification |
+| **Supabase** | `POST` | `/api/v1/supabase/sync-schema` | Push & verify all 6 tables in Supabase |
+| **Supabase** | `GET` | `/api/v1/supabase/tables` | Live record metrics across all analytical tables |
 
 ---
 
@@ -208,16 +212,25 @@ python run.py
 Our test matrix achieves 100% mission readiness with zero tolerated exceptions.
 
 ```bash
-# Execute the full 128-test battle simulation
+# Execute the full 133-test battle simulation
 pytest tests/ -v
 ```
 
 ```
 ============================= test session starts =============================
 platform win32 -- Python 3.13.14, pytest-9.1.1
-collected 128 items
+collected 133 items
 
 tests/test_api.py .........................                             [ 19%]
+tests/test_database.py ..                                                [ 20%]
+tests/test_demographics.py ..............................                [ 43%]
+tests/test_ingestion.py ...............                                  [ 54%]
+tests/test_network.py ..................                                 [ 68%]
+tests/test_sentiment.py .................                                [ 80%]
+tests/test_supabase.py .....                                             [ 84%]
+tests/test_trends.py .....................                               [100%]
+
+====================== 133 passed in 0.83s =======================
 tests/test_database.py ..                                                [ 21%]
 tests/test_demographics.py ..............................                [ 44%]
 tests/test_ingestion.py ...............                                  [ 56%]

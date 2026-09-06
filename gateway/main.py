@@ -148,33 +148,46 @@ try:
 except Exception as e:
     logger.debug(f"Network router not loaded yet: {e}")
 
+try:
+    from gateway.routers.supabase_router import router as supabase_router
+
+    app.include_router(
+        supabase_router,
+        prefix="/api/v1/supabase",
+        tags=["⚡ Supabase Integration"],
+    )
+except Exception as e:
+    logger.debug(f"Supabase router not loaded: {e}")
+
 
 # ── Health Check Endpoint ─────────────────────────────────────
 @app.get("/health", tags=["⚙️ System"])
 def health_check() -> Dict[str, Any]:
     """
     Check if the API is running correctly.
-    Returns database connectivity and background scheduler status.
+    Returns Supabase / database connectivity and background scheduler status.
     """
-    # Check if database is accessible
-    db_status = "unknown"
-    try:
-        with engine.connect() as conn:
-            conn.execute(sqlalchemy.text("SELECT 1"))
-        db_status = "connected"
-    except Exception:
-        db_status = "error"
+    from database.db import get_db_info
+    from database.supabase_client import supabase_manager
 
+    db_info = get_db_info()
+    db_status = "connected" if db_info.get("connected") else "error"
     scheduler_running = bool(scheduler and scheduler.running)
 
     return {
         "status": "healthy" if db_status == "connected" else "degraded",
         "app": "SocialPulse Analytics",
         "version": "1.0.0",
-        "database": db_status,
+        "database": {
+            "status": db_status,
+            "is_supabase": db_info.get("is_supabase", False),
+            "dialect": db_info.get("dialect", "sqlite"),
+            "target": db_info.get("target", "unknown"),
+        },
+        "supabase_sdk": supabase_manager.get_status(),
         "scheduler_running": scheduler_running,
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "docs_url": "http://127.0.0.1:8000/docs",
+        "docs_url": "/docs",
     }
 
 
@@ -203,6 +216,7 @@ sentiment_router = getattr(app, "sentiment_router", None)
 demographics_router = demo_router if 'demo_router' in locals() else None
 trends_router = trends_router if 'trends_router' in locals() else None
 network_router = network_router if 'network_router' in locals() else None
+supabase_router = supabase_router if 'supabase_router' in locals() else None
 
 __all__ = [
     "app",
@@ -212,4 +226,5 @@ __all__ = [
     "demographics_router",
     "trends_router",
     "network_router",
+    "supabase_router",
 ]

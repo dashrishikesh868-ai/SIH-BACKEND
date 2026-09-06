@@ -5,8 +5,10 @@ python-multipart==0.0.9
 python-dotenv==1.0.1
 websockets==12.0
 
-# ── Database (SQLite / Supabase Postgres via SQLAlchemy) ──────
+# ── Database (Supabase PostgreSQL & SQLite via SQLAlchemy) ────
 sqlalchemy==2.0.30
+psycopg2-binary>=2.9.9
+supabase>=2.10.0
 
 # ── API Connectors ────────────────────────────────────────────
 tweepy==4.14.0

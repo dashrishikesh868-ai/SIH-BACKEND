@@ -17,3 +17,9 @@ services:
         value: ./socialpulse.db
       - key: HASH_SALT
         generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
