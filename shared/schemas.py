@@ -71,6 +71,7 @@ class RawUserProfile(BaseModel):
     following_count: Optional[int] = None
     post_count: Optional[int] = None
     verified: bool = False
+    account_created_at: Optional[datetime] = None
     collected_at: datetime = Field(default_factory=utc_now)
 
 

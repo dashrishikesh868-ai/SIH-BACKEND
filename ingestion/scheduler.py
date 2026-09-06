@@ -221,6 +221,28 @@ def auto_analyze_new_posts() -> None:
         logger.error(f"Auto sentiment analysis failed: {e}")
 
 
+def auto_profile_users() -> None:
+    """
+    Automatically runs demographic profiling on
+    newly collected user data.
+    Called every 30 minutes by the scheduler.
+    Processes up to 50 unprocessed users per run.
+    """
+    logger.info(
+        "⏰ [Scheduler] Running auto demographic profiling job..."
+    )
+    try:
+        from demographics.pipeline import demographics_pipeline
+        count = demographics_pipeline.profile_unprocessed_users(
+            limit=50
+        )
+        logger.info(
+            f"[Demographics] Auto-profiled {count} users."
+        )
+    except Exception as e:
+        logger.error(f"Auto demographic profiling failed: {e}")
+
+
 # ── Scheduler setup ───────────────────────────────────────────
 
 # Create background scheduler instance
@@ -238,11 +260,12 @@ def setup_scheduler() -> BackgroundScheduler:
     Returns the configured scheduler (not yet started).
 
     Schedule:
-        Twitter:   every 10 minutes
-        Telegram:  every 5 minutes
-        Reddit:    every 15 minutes
-        YouTube:   every 30 minutes
-        Sentiment: every 20 minutes
+        Twitter:      every 10 minutes
+        Telegram:     every 5 minutes
+        Reddit:       every 15 minutes
+        YouTube:      every 30 minutes
+        Sentiment:    every 20 minutes
+        Demographics: every 30 minutes
     """
     # Twitter — runs every 10 minutes
     scheduler.add_job(
@@ -289,7 +312,16 @@ def setup_scheduler() -> BackgroundScheduler:
         replace_existing=True,
     )
 
-    logger.info("📅 All collection and sentiment jobs registered with scheduler")
+    # Auto-profile new users every 30 minutes
+    scheduler.add_job(
+        func=auto_profile_users,
+        trigger=IntervalTrigger(minutes=30),
+        id="demographics_auto_job",
+        name="Auto Demographic Profiling",
+        replace_existing=True,
+    )
+
+    logger.info("📅 All collection, sentiment, and demographic jobs registered with scheduler")
     return scheduler
 
 
@@ -299,15 +331,16 @@ def start_scheduler() -> None:
         setup_scheduler()
         scheduler.start()
         logger.success(
-            "🚀 Scheduler started! Data collection and sentiment analysis running in background."
+            "🚀 Scheduler started! Data collection, sentiment analysis, and demographic profiling running in background."
         )
         logger.info(
-            "Scheduled intervals:\n"
-            "  • Twitter   → every 10 minutes\n"
-            "  • Telegram  → every 5 minutes\n"
-            "  • Reddit    → every 15 minutes\n"
-            "  • YouTube   → every 30 minutes\n"
-            "  • Sentiment → every 20 minutes"
+            "Scheduled jobs:\n"
+            "  • Twitter     → every 10 minutes\n"
+            "  • Telegram    → every 5 minutes\n"
+            "  • Reddit      → every 15 minutes\n"
+            "  • YouTube     → every 30 minutes\n"
+            "  • Sentiment   → every 20 minutes (auto-analyze)\n"
+            "  • Demographics→ every 30 minutes (auto-profile)"
         )
 
 
@@ -347,9 +380,11 @@ __all__ = [
     "collect_reddit",
     "collect_youtube",
     "auto_analyze_new_posts",
+    "auto_profile_users",
     "scheduler",
     "setup_scheduler",
     "start_scheduler",
     "stop_scheduler",
     "get_recent_posts",
 ]
+

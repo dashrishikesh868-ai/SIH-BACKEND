@@ -27,6 +27,7 @@ yake==0.4.8
 # ── Demographics ──────────────────────────────────────────────
 spacy==3.7.4
 langdetect==1.0.9
+scikit-learn==1.5.0
 
 # ── Network Analysis ──────────────────────────────────────────
 networkx==3.3

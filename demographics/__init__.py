@@ -1,5 +1,15 @@
 """
-Demographic inference and audience analytics service package.
+demographics/__init__.py
+-------------------------
+Exports the main pipeline and aggregator classes.
 """
 
-__all__ = []
+from demographics.pipeline import DemographicsPipeline, demographics_pipeline
+from demographics.aggregator import DemographicsAggregator, demographics_aggregator
+
+__all__ = [
+    "DemographicsPipeline",
+    "demographics_pipeline",
+    "DemographicsAggregator",
+    "demographics_aggregator",
+]
