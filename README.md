@@ -1,87 +1,78 @@
-# SocialPulse Analytics Backend 🚀
+# SocialPulse Analytics — Backend API
 
-AI-Driven Cross-Platform Social Media Analytics Prototype for Real-Time Trend Detection, Sentiment Analysis, Demographic Inference, and Influence Network Modeling.
+> **AI-Driven Cross-Platform Social Media Analytics Engine**  
+> Local prototype (No Docker, No Celery, No Kafka, No Redis). Designed with FastAPI, SQLite / SQLAlchemy, HuggingFace Transformers, NetworkX, and BERTopic.
 
 ---
 
-## 📌 Architecture Overview
+## 🚀 Key Features
 
-```text
-socialpulse-backend/
-├── .env.example                 # Configuration template
-├── requirements.txt             # Pinned backend dependencies
-├── run.py                       # Application bootstrap entry point
-│
-├── shared/                      # Shared system utilities & models
-│   ├── constants.py             # App-wide topics, weights, and labels
-│   ├── logger.py                # Loguru logging setup (console + file rotation)
-│   ├── schemas.py               # Complete Pydantic v2 schemas
-│   └── security.py              # SHA-256 salted hashing, text anonymizer, PII safety
-│
-├── database/                    # Async database clients & migration scripts
-│   ├── postgres_client.py       # AsyncPG connection pool with retry & transaction manager
-│   ├── mongo_client.py          # Motor AsyncIOMotorClient with TTL & index management
-│   ├── redis_client.py          # Redis asyncio client with automatic in-memory fallback
-│   └── migrations/
-│       └── init_db.sql          # TimescaleDB / PostgreSQL hypertable schema
-│
-├── gateway/                     # FastAPI Application Gateway
-│   └── main.py                  # API endpoints, health check, CORS, and WebSockets
-│
-├── ingestion/                   # Ingestion connectors (Twitter, Telegram, Reddit, etc.)
-├── sentiment/                   # Sentiment, emotion, and sarcasm analysis pipeline
-├── demographics/                # Demographic inference and audience segmentation
-├── trends/                      # Trend ranking, velocity, and anomaly detection
-└── network/                     # Graph centrality, Louvain communities & ICM propagation
-```
+- **📥 Multi-Platform Ingestion:** Connectors for Twitter/X (Tweepy), Telegram (Telethon), Reddit (PRAW), and YouTube (Google API) with privacy-preserving SHA-256 salted hashing.
+- **💬 Multi-Task Sentiment Analysis:** Emotion detection, polarity classification (-1.0 to +1.0), sarcasm detection, and stance modeling with rule-based fallback.
+- **👥 Demographic Profiling:** Bio parsing with spaCy, age group estimation, gender inference, rule-based country detection, and unsupervised interest clustering.
+- **📈 Real-Time Trend & Topic Detection:** Multi-window rolling frequency trackers (1h, 6h, 24h), BERTopic topic discovery, EWMA trend scoring, and z-score anomaly detection.
+- **🕸️ Network & Link Analysis:** Directed interaction graph construction, PageRank, betweenness, Louvain community detection, and Independent Cascade Model (ICM) simulation.
 
 ---
 
 ## 🛠️ Quick Start
 
-### 1. Prerequisites
-- Python 3.10+
-- PostgreSQL (with TimescaleDB optional)
-- MongoDB 6.0+
-- Redis (optional — client includes built-in in-memory fallback for local prototyping)
-
-### 2. Installation
+### 1. Automated Setup
+Run the single setup script to install dependencies, verify your environment, and initialize the SQLite database:
 ```bash
-# Clone the repository
-git clone https://github.com/dashrishikesh868-ai/SIH-BACKEND.git
-cd SIH-BACKEND
-
-# Create and activate virtual environment
-python -m venv venv
-# Windows:
-.\venv\Scripts\activate
-# Linux/macOS:
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
+python setup.py
 ```
 
-### 3. Configuration
-Copy the environment template:
-```bash
-cp .env.example .env
-```
-Update `.env` with your local database credentials and API keys as needed.
-
-### 4. Database Setup
-Execute the initialization migration on your PostgreSQL instance:
-```bash
-psql -U postgres -d socialpulse -f database/migrations/init_db.sql
+### 2. Configure Environment (.env)
+Copy `.env.example` to `.env` if not already created, and configure your API keys (optional for demo data):
+```ini
+APP_NAME=SocialPulse Analytics
+APP_ENV=development
+APP_HOST=127.0.0.1
+APP_PORT=8000
+SQLITE_DB_PATH=./socialpulse.db
+HASH_SALT=your_secure_salt_here
 ```
 
-### 5. Running the Application
+### 3. Generate Mock Demo Data (Instant Testing)
+Populate your database with realistic mock data across all 4 platforms and analytics modules:
+```bash
+python tools/demo_data_generator.py --posts 300
+```
+
+### 4. Run the Server
+Launch the FastAPI development server:
 ```bash
 python run.py
 ```
-The API server will start at `http://127.0.0.1:8000`.
-
-- **Swagger Interactive API Docs:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+Open your browser at:
+- **Interactive Swagger Docs:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 - **ReDoc Documentation:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
 - **Health Check:** [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
-- **Live Trends WebSocket:** `ws://127.0.0.1:8000/ws/live-trends`
+
+---
+
+## 🧪 Testing & Diagnostics
+
+### System Health Diagnostic
+Run the built-in system health checker:
+```bash
+python tools/health_checker.py
+```
+
+### Run Unit & Integration Tests
+```bash
+pytest tests/ -v
+```
+
+---
+
+## 📡 API Overview
+
+| Module | Prefix | Description |
+| :--- | :--- | :--- |
+| **Ingestion** | `/api/v1/ingestion` | Fetch from Twitter, Reddit, YouTube, Telegram, or trigger jobs |
+| **Sentiment** | `/api/v1/sentiment` | Run polarity, emotion, sarcasm, and stance pipelines |
+| **Demographics** | `/api/v1/demographics` | Profile users, inspect age/gender/location distribution |
+| **Trends** | `/api/v1/trends` | Discover rising topics, calculate velocity, and detect spikes |
+| **Network** | `/api/v1/network` | Graph visualization data, PageRank influencers, and communities |
