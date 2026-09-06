@@ -34,11 +34,15 @@ class SupabaseClientManager:
     """
 
     def __init__(self):
-        self.url: Optional[str] = os.getenv("SUPABASE_URL")
+        self.url: Optional[str] = (
+            os.getenv("SUPABASE_URL")
+            or os.getenv("NEXT_PUBLIC_SUPABASE_URL")
+        )
         self.key: Optional[str] = (
             os.getenv("SUPABASE_SERVICE_ROLE_KEY")
             or os.getenv("SUPABASE_KEY")
             or os.getenv("SUPABASE_ANON_KEY")
+            or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
         )
         self._client: Optional[Client] = None
         self._initialize()

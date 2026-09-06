@@ -39,6 +39,10 @@ if DATABASE_URL and "YOUR-PASSWORD" not in DATABASE_URL:
     if DATABASE_URL.startswith("postgres://"):
         DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
+    # Auto-strip template brackets around password if present: :[password]@ -> :password@
+    import re
+    DATABASE_URL = re.sub(r":\[(.*?)\]@", r":\1@", DATABASE_URL)
+
     logger.info("Connecting to remote Supabase PostgreSQL database...")
     
     # Supabase requires SSL encryption and handles poolers
