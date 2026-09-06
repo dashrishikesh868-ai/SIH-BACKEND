@@ -31,9 +31,9 @@ yake>=0.4.8
 # hdbscan>=0.8.33
 
 # ── Demographics ──────────────────────────────────────────────
-spacy==3.7.4
-langdetect==1.0.9
-scikit-learn==1.5.0
+# spacy>=3.7.0  # Optional (regex & pattern heuristics are active)
+langdetect>=1.0.9
+scikit-learn>=1.5.0
 
 # ── Network Analysis ──────────────────────────────────────────
 networkx==3.3

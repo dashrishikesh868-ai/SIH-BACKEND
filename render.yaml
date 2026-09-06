@@ -13,6 +13,8 @@ services:
         value: production
       - key: DEBUG
         value: "False"
+      - key: PYTHON_VERSION
+        value: "3.11.9"
       - key: SQLITE_DB_PATH
         value: ./socialpulse.db
       - key: HASH_SALT
