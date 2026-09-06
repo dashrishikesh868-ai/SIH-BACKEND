@@ -16,18 +16,19 @@ telethon==1.35.0
 praw==7.7.1
 google-api-python-client==2.132.0
 
-# ── NLP & Sentiment ───────────────────────────────────────────
-transformers==4.41.0
-torch==2.3.0
-# Note: torch may take a while to download, that is normal
+# ── NLP & Sentiment (Optional Deep Learning - Heavy GPU/CPU) ──
+# Uncomment if deploying to a server with >4GB RAM:
+# transformers>=4.41.0
+# torch>=2.2.0
 
 # ── Topic & Keyword Detection ─────────────────────────────────
-sentence-transformers==3.0.0
-keybert==0.8.4
-yake==0.4.8
-bertopic==0.16.0
-umap-learn==0.5.5
-hdbscan==0.8.33
+yake>=0.4.8
+# Optional Heavy Models (uncomment if server has >4GB RAM):
+# sentence-transformers>=3.0.0
+# keybert>=0.8.4
+# bertopic>=0.16.0
+# umap-learn>=0.5.5
+# hdbscan>=0.8.33
 
 # ── Demographics ──────────────────────────────────────────────
 spacy==3.7.4
