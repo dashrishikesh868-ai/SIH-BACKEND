@@ -23,6 +23,9 @@ torch==2.3.0
 sentence-transformers==3.0.0
 keybert==0.8.4
 yake==0.4.8
+bertopic==0.16.0
+umap-learn==0.5.5
+hdbscan==0.8.33
 
 # ── Demographics ──────────────────────────────────────────────
 spacy==3.7.4

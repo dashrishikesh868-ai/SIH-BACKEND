@@ -243,6 +243,30 @@ def auto_profile_users() -> None:
         logger.error(f"Auto demographic profiling failed: {e}")
 
 
+def auto_detect_trends() -> None:
+    """
+    Automatically runs trend detection on recent posts.
+    Called every 15 minutes by the scheduler.
+    Processes the most recent 300 posts.
+    """
+    logger.info(
+        "⏰ [Scheduler] Running auto trend detection job..."
+    )
+    try:
+        from trends.pipeline import trends_pipeline
+        report = trends_pipeline.process_new_posts_from_db(
+            limit=300
+        )
+        trend_count = len(report.get("top_trends", []))
+        anomaly_count = len(report.get("anomalies", []))
+        logger.info(
+            f"[Trends] Auto-detected {trend_count} trends, "
+            f"{anomaly_count} anomalies."
+        )
+    except Exception as e:
+        logger.error(f"Auto trend detection failed: {e}")
+
+
 # ── Scheduler setup ───────────────────────────────────────────
 
 # Create background scheduler instance
@@ -266,6 +290,7 @@ def setup_scheduler() -> BackgroundScheduler:
         YouTube:      every 30 minutes
         Sentiment:    every 20 minutes
         Demographics: every 30 minutes
+        Trends:       every 15 minutes
     """
     # Twitter — runs every 10 minutes
     scheduler.add_job(
@@ -321,7 +346,16 @@ def setup_scheduler() -> BackgroundScheduler:
         replace_existing=True,
     )
 
-    logger.info("📅 All collection, sentiment, and demographic jobs registered with scheduler")
+    # Auto-detect trends every 15 minutes
+    scheduler.add_job(
+        func=auto_detect_trends,
+        trigger=IntervalTrigger(minutes=15),
+        id="trends_auto_job",
+        name="Auto Trend Detection",
+        replace_existing=True,
+    )
+
+    logger.info("📅 All collection, sentiment, demographic, and trend jobs registered with scheduler")
     return scheduler
 
 
@@ -331,7 +365,7 @@ def start_scheduler() -> None:
         setup_scheduler()
         scheduler.start()
         logger.success(
-            "🚀 Scheduler started! Data collection, sentiment analysis, and demographic profiling running in background."
+            "🚀 Scheduler started! Data collection, sentiment analysis, demographic profiling, and trend detection running in background."
         )
         logger.info(
             "Scheduled jobs:\n"
@@ -340,7 +374,8 @@ def start_scheduler() -> None:
             "  • Reddit      → every 15 minutes\n"
             "  • YouTube     → every 30 minutes\n"
             "  • Sentiment   → every 20 minutes (auto-analyze)\n"
-            "  • Demographics→ every 30 minutes (auto-profile)"
+            "  • Demographics→ every 30 minutes (auto-profile)\n"
+            "  • Trends      → every 15 minutes (auto-detect)"
         )
 
 
@@ -381,10 +416,12 @@ __all__ = [
     "collect_youtube",
     "auto_analyze_new_posts",
     "auto_profile_users",
+    "auto_detect_trends",
     "scheduler",
     "setup_scheduler",
     "start_scheduler",
     "stop_scheduler",
     "get_recent_posts",
 ]
+
 
