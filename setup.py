@@ -1,284 +1,228 @@
 """
 setup.py
 ---------
-Run this ONCE to set up the entire project from scratch.
+One-command setup script for SocialPulse Analytics.
 
-Usage:
+Run this ONCE to set up the entire project:
     python setup.py
 
-This will:
-  1. Check Python version
-  2. Install all requirements
-  3. Create the SQLite database + tables
-  4. Download spaCy language model
-  5. Create the .env file if missing
-  6. Verify all imports work
-  7. Print a success summary
+What it does:
+  1. Creates the SQLite database and all tables
+  2. Creates the logs/ directory
+  3. Creates model_cache/ directory
+  4. Verifies all required packages are installed
+  5. Prints a quick-start guide
 """
 
-import sys
 import os
+import sys
 import subprocess
-
-# ── Color helpers for terminal output ─────────────────────────
-def green(text):  return f"\033[92m{text}\033[0m"
-def red(text):    return f"\033[91m{text}\033[0m"
-def yellow(text): return f"\033[93m{text}\033[0m"
-def bold(text):   return f"\033[1m{text}\033[0m"
-def cyan(text):   return f"\033[96m{text}\033[0m"
+from pathlib import Path
 
 
-def check_python_version():
-    """Ensure Python 3.9+"""
-    print(bold("\n📋 Checking Python version..."))
-    version = sys.version_info
-    if version.major < 3 or (version.major == 3 and version.minor < 9):
-        print(red(f"❌ Python 3.9+ required. You have {sys.version}"))
-        sys.exit(1)
-    print(green(f"✅ Python {version.major}.{version.minor} — OK"))
-
-
-def install_requirements():
-    """Install all required packages."""
-    print(bold("\n📦 Installing requirements..."))
-    print(yellow("This may take 5-10 minutes on first run."))
-    print(yellow("(Downloading PyTorch + Transformers is slow)"))
-
-    result = subprocess.run(
-        [sys.executable, "-m", "pip", "install",
-         "-r", "requirements.txt", "--quiet"],
-        capture_output=False,
-    )
-
-    if result.returncode != 0:
-        print(red("❌ pip install failed. Check requirements.txt"))
-        sys.exit(1)
-
-    print(green("✅ Requirements installed"))
-
-
-def download_spacy_model():
-    """Download the spaCy English model."""
-    print(bold("\n🔤 Downloading spaCy English model..."))
+def check_package(package_name: str, import_name: str = None) -> bool:
+    """
+    Checks if a Python package is installed.
+    Returns True if available, False if not.
+    """
+    import_name = import_name or package_name
     try:
-        import spacy
-        try:
-            spacy.load("en_core_web_sm")
-            print(green("✅ spaCy model already installed"))
-        except OSError:
-            result = subprocess.run(
-                [sys.executable, "-m", "spacy",
-                 "download", "en_core_web_sm"],
-                capture_output=False,
-            )
-            if result.returncode == 0:
-                print(green("✅ spaCy model downloaded"))
-            else:
-                print(yellow(
-                    "⚠️ spaCy model download failed. "
-                    "Run manually: python -m spacy download en_core_web_sm"
-                ))
+        __import__(import_name)
+        return True
     except ImportError:
-        print(yellow("⚠️ spaCy not installed — skipping model download"))
-
-
-def create_env_file():
-    """Create .env file from .env.example if missing."""
-    print(bold("\n⚙️ Checking .env file..."))
-
-    if os.path.exists(".env"):
-        print(green("✅ .env file already exists"))
-        return
-
-    if os.path.exists(".env.example"):
-        import shutil
-        shutil.copy(".env.example", ".env")
-        print(green("✅ Created .env from .env.example"))
-        print(yellow(
-            "   ⚠️ Remember to add your API keys to .env!"
-        ))
-    else:
-        # Create minimal .env
-        env_content = """# SocialPulse Analytics - Environment Variables
-APP_NAME=SocialPulse Analytics
-APP_ENV=development
-APP_HOST=127.0.0.1
-APP_PORT=8000
-DEBUG=True
-
-# Database (SQLite - auto-created)
-SQLITE_DB_PATH=./socialpulse.db
-
-# Security
-HASH_SALT=change_this_salt_in_production_123
-
-# ML Settings
-MODEL_DEVICE=cpu
-
-# API Keys (add your own)
-TWITTER_BEARER_TOKEN=REPLACE_ME
-TELEGRAM_BOT_TOKEN=REPLACE_ME
-TELEGRAM_API_ID=REPLACE_ME
-TELEGRAM_API_HASH=REPLACE_ME
-REDDIT_CLIENT_ID=REPLACE_ME
-REDDIT_CLIENT_SECRET=REPLACE_ME
-REDDIT_USER_AGENT=SocialPulse/1.0
-YOUTUBE_API_KEY=REPLACE_ME
-"""
-        with open(".env", "w") as f:
-            f.write(env_content)
-        print(green("✅ Created .env file"))
-        print(yellow(
-            "   ⚠️ Add your API keys to .env before collecting data!"
-        ))
-
-
-def create_database():
-    """Create SQLite database and all tables."""
-    print(bold("\n🗄️ Setting up database..."))
-    try:
-        from dotenv import load_dotenv
-        load_dotenv()
-        from database.db import create_all_tables
-        create_all_tables()
-        print(green("✅ Database tables created"))
-    except Exception as e:
-        print(red(f"❌ Database setup failed: {e}"))
-        print(yellow("   Check that all imports work correctly"))
+        return False
 
 
 def create_directories():
-    """Create required directories."""
-    print(bold("\n📁 Creating directories..."))
-    dirs = ["logs", "model_cache", "tests", "tools"]
+    """Creates all required directories."""
+    dirs = [
+        "logs",
+        "model_cache",
+        "tests",
+    ]
     for d in dirs:
-        os.makedirs(d, exist_ok=True)
-    print(green(f"✅ Created: {', '.join(dirs)}"))
+        Path(d).mkdir(exist_ok=True)
+        print(f"  ✅ Directory: ./{d}/")
 
 
-def verify_imports():
-    """Test that core modules can be imported."""
-    print(bold("\n🔍 Verifying imports..."))
+def setup_database():
+    """Creates SQLite database and all tables."""
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
 
-    checks = [
-        ("fastapi",      "FastAPI"),
-        ("sqlalchemy",   "SQLAlchemy"),
-        ("pydantic",     "Pydantic"),
-        ("loguru",       "Loguru"),
-        ("uvicorn",      "Uvicorn"),
-        ("httpx",        "HTTPX"),
-        ("apscheduler",  "APScheduler"),
-        ("networkx",     "NetworkX"),
+        from database.db import create_all_tables
+        create_all_tables()
+        print("  ✅ SQLite database created: ./socialpulse.db")
+    except Exception as e:
+        print(f"  ❌ Database setup failed: {e}")
+        print("     Make sure you've run: pip install -r requirements.txt")
+
+
+def check_packages():
+    """Checks all required packages."""
+    packages = [
+        ("fastapi",              "fastapi"),
+        ("uvicorn",              "uvicorn"),
+        ("sqlalchemy",           "sqlalchemy"),
+        ("pydantic",             "pydantic"),
+        ("loguru",               "loguru"),
+        ("httpx",                "httpx"),
+        ("tweepy",               "tweepy"),
+        ("praw",                 "praw"),
+        ("transformers",         "transformers"),
+        ("torch",                "torch"),
+        ("sentence_transformers","sentence_transformers"),
+        ("spacy",                "spacy"),
+        ("langdetect",           "langdetect"),
+        ("networkx",             "networkx"),
+        ("community",            "community"),
+        ("sklearn",              "sklearn"),
+        ("yake",                 "yake"),
+        ("apscheduler",          "apscheduler"),
+        ("emoji",                "emoji"),
     ]
 
-    optional_checks = [
-        ("transformers", "Transformers (AI models)"),
-        ("torch",        "PyTorch"),
-        ("spacy",        "spaCy"),
-        ("tweepy",       "Tweepy (Twitter)"),
-        ("praw",         "PRAW (Reddit)"),
-        ("yake",         "YAKE (keyword extraction)"),
-        ("networkx",     "NetworkX"),
+    print("\n  Checking required packages:")
+    missing = []
+    for package_name, import_name in packages:
+        if check_package(package_name, import_name):
+            print(f"    ✅ {package_name}")
+        else:
+            print(f"    ❌ {package_name} — NOT INSTALLED")
+            missing.append(package_name)
+
+    return missing
+
+
+def check_spacy_model():
+    """Checks if spaCy English model is downloaded."""
+    try:
+        import spacy
+        spacy.load("en_core_web_sm")
+        print("  ✅ spaCy model: en_core_web_sm")
+        return True
+    except OSError:
+        print("  ❌ spaCy model NOT downloaded")
+        return False
+
+
+def check_env_file():
+    """Checks if .env file exists with required keys."""
+    env_path = Path(".env")
+    if not env_path.exists():
+        print("  ❌ .env file not found!")
+        print("     Copy .env.example to .env and fill in your API keys")
+        return False
+
+    with open(env_path) as f:
+        content = f.read()
+
+    required_keys = [
+        "HASH_SALT",
+        "SQLITE_DB_PATH",
+        "APP_HOST",
+        "APP_PORT",
     ]
 
     all_ok = True
-
-    for module, name in checks:
-        try:
-            __import__(module)
-            print(green(f"  ✅ {name}"))
-        except ImportError:
-            print(red(f"  ❌ {name} — run: pip install {module}"))
+    for key in required_keys:
+        if key in content:
+            print(f"  ✅ .env: {key} is set")
+        else:
+            print(f"  ⚠️  .env: {key} is missing")
             all_ok = False
 
-    print(yellow("\n  Optional packages:"))
-    for module, name in optional_checks:
-        try:
-            __import__(module)
-            print(green(f"  ✅ {name}"))
-        except ImportError:
-            print(yellow(f"  ⚠️  {name} (optional — some features limited)"))
+    api_keys = [
+        "TWITTER_BEARER_TOKEN",
+        "REDDIT_CLIENT_ID",
+        "YOUTUBE_API_KEY",
+        "TELEGRAM_API_ID",
+    ]
+
+    print("\n  API Keys (optional but needed for data collection):")
+    for key in api_keys:
+        if f"{key}=REPLACE" in content or key not in content:
+            print(f"  ⚠️  {key}: Not configured yet")
+        else:
+            print(f"  ✅ {key}: Configured")
 
     return all_ok
 
 
-def print_summary():
-    """Print final setup summary and instructions."""
-    print("\n" + "="*60)
-    print(bold(cyan("  🚀 SocialPulse Analytics — Setup Complete!")))
-    print("="*60)
-
-    print(green("""
-  ✅ Database created (socialpulse.db)
-  ✅ All tables initialized
-  ✅ Directories created (logs/, model_cache/)
-  ✅ Environment file ready (.env)
-"""))
-
-    print(bold("  📋 NEXT STEPS:"))
-    print(yellow("""
-  1. Add your API keys to .env file:
-     - TWITTER_BEARER_TOKEN
-     - TELEGRAM_BOT_TOKEN + TELEGRAM_API_ID + TELEGRAM_API_HASH
-     - REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET
-     - YOUTUBE_API_KEY
-
-  2. Start the backend:
-     python run.py
-
-  3. Open API docs:
-     http://127.0.0.1:8000/docs
-
-  4. Collect some data:
-     POST /api/v1/ingestion/collect
-     Body: {"platform": "reddit", "query": "technology", "max_results": 50}
-
-  5. Run analysis:
-     POST /api/v1/sentiment/analyze-posts
-     POST /api/v1/trends/detect
-     POST /api/v1/network/analyze
-
-  6. Start frontend (separate terminal):
-     cd socialpulse-frontend && npm run dev
-     Open: http://localhost:5173
-"""))
-
-    print(bold("  🔗 USEFUL ENDPOINTS:"))
+def print_quickstart():
+    """Prints quick-start guide."""
     print("""
-  GET  /health                           → system status
-  GET  /docs                             → interactive API docs
-  POST /api/v1/ingestion/collect         → collect data
-  POST /api/v1/ingestion/collect/all     → collect all platforms
-  POST /api/v1/sentiment/analyze-posts   → run sentiment
-  POST /api/v1/trends/process            → detect trends
-  POST /api/v1/demographics/profile-posts → profile users
-  POST /api/v1/network/analyze           → network analysis
-""")
-    print("="*60 + "\n")
+╔══════════════════════════════════════════════════════════════╗
+║           🚀 SOCIALPULSE QUICK-START GUIDE                  ║
+╠══════════════════════════════════════════════════════════════╣
+║                                                              ║
+║  1. START BACKEND:                                           ║
+║     python run.py                                            ║
+║     → Opens at: http://127.0.0.1:8000                       ║
+║     → API Docs: http://127.0.0.1:8000/docs                  ║
+║                                                              ║
+║  2. START FRONTEND (separate terminal):                      ║
+║     cd socialpulse-frontend                                  ║
+║     npm run dev                                              ║
+║     → Opens at: http://localhost:5173                        ║
+║                                                              ║
+║  3. COLLECT DATA:                                            ║
+║     POST /api/v1/ingestion/collect                           ║
+║     Body: {"platform":"reddit","query":"AI","max_results":50}║
+║                                                              ║
+║  4. ANALYZE DATA:                                            ║
+║     POST /api/v1/sentiment/analyze-posts                     ║
+║     POST /api/v1/demographics/profile-posts                  ║
+║     POST /api/v1/trends/detect                               ║
+║     POST /api/v1/network/analyze                             ║
+║                                                              ║
+║  5. VIEW RESULTS:                                            ║
+║     GET /api/v1/sentiment/summary                            ║
+║     GET /api/v1/demographics/audience                        ║
+║     GET /api/v1/trends/current                               ║
+║     GET /api/v1/network/influencers                          ║
+║                                                              ║
+╠══════════════════════════════════════════════════════════════╣
+║  FULL DOCS: http://127.0.0.1:8000/docs                       ║
+╚══════════════════════════════════════════════════════════════╝
+    """)
 
 
 if __name__ == "__main__":
-    print(bold(cyan("""
-╔══════════════════════════════════════════════════════╗
-║     SocialPulse Analytics — Project Setup Script     ║
-╚══════════════════════════════════════════════════════╝
-""")))
+    print("\n" + "="*60)
+    print("  🔧 SocialPulse Analytics — Setup")
+    print("="*60)
 
-    check_python_version()
+    # Step 1: Create directories
+    print("\n📁 Creating directories...")
     create_directories()
-    create_env_file()
-    install_requirements()
-    download_spacy_model()
-    create_database()
-    all_ok = verify_imports()
-    print_summary()
 
-    if all_ok:
-        print(green(
-            "✅ Setup complete! Run: python run.py\n"
-        ))
-    else:
-        print(yellow(
-            "⚠️ Setup complete with some warnings. "
-            "Check the output above.\n"
-        ))
+    # Step 2: Check .env
+    print("\n📋 Checking .env file...")
+    check_env_file()
+
+    # Step 3: Check packages
+    missing = check_packages()
+
+    # Step 4: Check spaCy model
+    print("\n🧠 Checking AI models...")
+    spacy_ok = check_spacy_model()
+
+    # Step 5: Setup database
+    print("\n🗄️  Setting up database...")
+    setup_database()
+
+    # Step 6: Print warnings
+    print("\n" + "="*60)
+
+    if missing:
+        print(f"\n⚠️  Missing packages: {', '.join(missing)}")
+        print("   Run: pip install -r requirements.txt")
+
+    if not spacy_ok:
+        print("\n⚠️  Download spaCy model:")
+        print("   Run: python -m spacy download en_core_web_sm")
+
+    print("\n✅ Setup complete!")
+    print_quickstart()

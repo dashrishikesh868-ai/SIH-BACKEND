@@ -4,453 +4,399 @@ gateway/routers/trends_router.py
 All FastAPI endpoints for trend detection.
 
 Endpoints:
-  POST /api/v1/trends/process         → process posts for trends
+  POST /api/v1/trends/detect          → run trend detection
   GET  /api/v1/trends/current         → get current top trends
-  GET  /api/v1/trends/topics          → get topic clusters
-  GET  /api/v1/trends/anomalies       → get detected anomalies
-  GET  /api/v1/trends/keyword-velocity→ check one keyword velocity
+  GET  /api/v1/trends/topics          → topic cluster breakdown
+  GET  /api/v1/trends/anomalies       → detected spikes
   GET  /api/v1/trends/history         → trend history for a topic
-  GET  /api/v1/trends/summary         → high-level trend stats
-  GET  /api/v1/trends/platform-split  → trends per platform
-  GET  /api/v1/trends/window-stats    → window manager stats
-  POST /api/v1/trends/refresh         → trigger fresh trend detection
+  GET  /api/v1/trends/keyword-test    → test keyword extraction
+  POST /api/v1/trends/detect-all      → detect from all platforms
 """
 
 from fastapi import APIRouter, BackgroundTasks, Query
 from typing import Optional
+from pydantic import BaseModel
 from loguru import logger
 
 from shared.schemas import APIResponse
 from trends.pipeline   import trends_pipeline
 from trends.aggregator import trends_aggregator
-from trends.window_manager import window_manager
 
 router = APIRouter()
 
+# Cache last detection result
+_last_trends_cache: dict = {}
 
-# ── ENDPOINTS ──────────────────────────────────────────────────
+
+class DetectRequest(BaseModel):
+    """Request body for triggering trend detection."""
+    platform:   Optional[str] = None
+    days_back:  int           = 1
+    top_n:      int           = 20
+    save_to_db: bool          = True
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "platform":   "twitter",
+                "days_back":  1,
+                "top_n":      20,
+                "save_to_db": True,
+            }
+        }
+
 
 @router.post(
-    "/process",
+    "/detect",
     response_model=APIResponse,
-    summary="Process collected posts for trends",
+    summary="Run trend detection on collected posts",
 )
-async def process_posts_for_trends(
+async def detect_trends(
+    request:          DetectRequest,
     background_tasks: BackgroundTasks,
-    limit: int = Query(
-        default=200,
-        ge=10,
-        le=1000,
-        description="Number of recent posts to process",
-    ),
 ):
     """
-    Fetches recent posts from the database and runs
-    full trend detection on them.
+    Analyzes collected posts and detects trending topics.
 
-    This runs in the BACKGROUND so you get an immediate response.
+    Runs in background — check /current after 10-20 seconds.
 
-    **When to use:**
-    After collecting new data from the Ingestion page,
-    run this to update your trends.
-
-    **Processing steps:**
-    1. Extract keywords from each post
-    2. Update rolling time windows
-    3. Run topic modeling (BERTopic)
-    4. Score and rank all trends
-    5. Detect anomalies
-    6. Save snapshots to database
+    Steps:
+      1. Extract hashtags + YAKE keywords from posts
+      2. Compute velocity (growth rate) for each keyword
+      3. Score with EWMA algorithm
+      4. Detect anomalies (unusual spikes)
+      5. Save top trends to database
     """
-    background_tasks.add_task(
-        trends_pipeline.process_new_posts_from_db,
-        limit=limit,
-    )
+    def _run_detection():
+        global _last_trends_cache
+        try:
+            result = trends_pipeline.detect_from_db(
+                platform  = request.platform,
+                days_back = request.days_back,
+                top_n     = request.top_n,
+                save_to_db= request.save_to_db,
+            )
+            key = request.platform or "all"
+            _last_trends_cache[key] = result
+            logger.success(
+                f"Trend detection complete: "
+                f"{len(result.get('trends', []))} trends found"
+            )
+        except Exception as e:
+            logger.error(f"Trend detection background task failed: {e}")
+
+    background_tasks.add_task(_run_detection)
 
     return APIResponse(
         success = True,
-        message = f"Trend processing started for up to {limit} posts",
+        message = "Trend detection started in background",
         data    = {
-            "status":        "running in background",
-            "limit":         limit,
+            "status":        "running",
+            "platform":      request.platform or "all",
             "check_results": "/api/v1/trends/current",
+            "note":          "Check /current after 10-20 seconds",
         }
+    )
+
+
+@router.post(
+    "/detect-all",
+    response_model=APIResponse,
+    summary="Detect trends from all platforms combined",
+)
+async def detect_all_platforms(background_tasks: BackgroundTasks):
+    """
+    Runs trend detection across ALL platforms combined.
+    Gives a global picture of what's trending everywhere.
+    """
+    def _detect_all():
+        global _last_trends_cache
+        result = trends_pipeline.detect_from_db(
+            platform  = None,  # All platforms
+            days_back = 1,
+            top_n     = 30,
+            save_to_db= True,
+        )
+        _last_trends_cache["all"] = result
+
+    background_tasks.add_task(_detect_all)
+
+    return APIResponse(
+        success = True,
+        message = "Global trend detection started",
+        data    = {"check_results": "/api/v1/trends/current"}
     )
 
 
 @router.get(
     "/current",
     response_model=APIResponse,
-    summary="Get current top trending topics",
+    summary="Get currently trending topics",
 )
 def get_current_trends(
+    platform: Optional[str] = Query(
+        default=None,
+        description="Filter by platform",
+    ),
     top_n: int = Query(
         default=20,
         ge=1,
         le=100,
         description="How many trends to return",
     ),
-    platform: Optional[str] = Query(
-        default=None,
-        description="Filter by platform",
-    ),
-    window_hours: int = Query(
-        default=1,
+    hours_back: int = Query(
+        default=24,
         ge=1,
-        le=24,
-        description="Time window: 1, 6, or 24 hours",
+        le=168,
+        description="Look back N hours",
+    ),
+    run_fresh: bool = Query(
+        default=False,
+        description="Set True to run fresh detection (slower)",
     ),
 ):
     """
-    Returns the current top trending topics.
+    Returns the currently trending topics.
 
-    First checks the live window manager (real-time data),
-    then falls back to the database if no live data available.
+    Uses cached results by default (fast).
+    Set run_fresh=true to trigger a fresh detection (slower).
 
     Each trend includes:
-      - rank:             Position (1 = hottest)
-      - topic:            Keyword or topic name
-      - trend_score:      Score 0-100 (higher = more trending)
-      - velocity_percent: Growth rate (% change vs previous window)
-      - sentiment_lean:   Overall sentiment (positive/negative/neutral)
-      - is_anomaly:       Whether this is an unusual spike
-      - post_count:       How many posts mention this topic
-      - platform_breakdown: Distribution across platforms
-
-    **Tip:** Refresh every 5 minutes to see updated trends.
+      - rank:             position in the ranking
+      - topic:            trending keyword or hashtag
+      - trend_score:      our computed score
+      - velocity_percent: how fast it's growing
+      - sentiment_lean:   positive/negative/neutral
+      - is_anomaly:       whether it's an unusual spike
+      - post_count:       number of posts mentioning it
     """
-    # Try live window first (fastest)
-    live_trends = trends_pipeline.get_current_trends(
-        top_n        = top_n,
-        window_hours = window_hours,
-        platform     = platform,
-    )
+    cache_key = platform or "all"
 
-    if live_trends:
+    # Return cached if available and not requesting fresh
+    if not run_fresh and cache_key in _last_trends_cache:
+        cached = _last_trends_cache[cache_key]
+        trends = cached.get("trends", [])[:top_n]
         return APIResponse(
             success = True,
-            message = f"Top {len(live_trends)} live trends",
-            data    = {
-                "source":       "live_window",
-                "window_hours": window_hours,
-                "platform":     platform or "all",
-                "count":        len(live_trends),
-                "trends":       live_trends,
+            message = (
+                f"Top {len(trends)} trends "
+                f"[platform={platform or 'all'}] (cached)"
+            ),
+            data = {
+                "trends":       trends,
+                "total_found":  len(cached.get("trends", [])),
+                "analyzed_at":  cached.get("analyzed_at"),
+                "cached":       True,
+                "summary":      cached.get("summary", {}),
             }
         )
 
-    # Fall back to database
+    # Query DB for stored trends
     db_trends = trends_aggregator.get_current_trends(
-        top_n      = top_n,
         platform   = platform,
-        hours_back = 24,
+        top_n      = top_n,
+        hours_back = hours_back,
     )
+
+    # If DB is empty, run fresh detection
+    if not db_trends:
+        fresh = trends_pipeline.detect_from_db(
+            platform  = platform,
+            days_back = 1,
+            top_n     = top_n,
+        )
+        db_trends = fresh.get("trends", [])
+        _last_trends_cache[cache_key] = fresh
 
     return APIResponse(
         success = True,
-        message = f"Top {len(db_trends)} trends from database",
+        message = f"Top {len(db_trends)} trends",
         data    = {
-            "source":   "database",
-            "platform": platform or "all",
-            "count":    len(db_trends),
-            "trends":   db_trends,
-            "note":     "Live window empty. "
-                        "Collect data and run /trends/process "
-                        "to get real-time trends.",
+            "trends":     db_trends,
+            "total_found":len(db_trends),
+            "platform":   platform or "all",
+            "cached":     False,
         }
     )
-
-
-def topic_modeler_summary():
-    """Helper to get topic summary safely."""
-    try:
-        from trends.models.topic_modeler import topic_modeler
-        return topic_modeler.get_topics_summary()
-    except Exception:
-        return []
 
 
 @router.get(
     "/topics",
     response_model=APIResponse,
-    summary="Get discovered topic clusters",
+    summary="Get topic cluster breakdown",
 )
 def get_topic_clusters(
-    platform: Optional[str] = Query(default=None),
+    platform:  Optional[str] = Query(default=None),
+    days_back: int = Query(default=1, ge=1, le=30),
 ):
     """
-    Returns automatically discovered topic clusters.
+    Returns topics grouped into semantic clusters.
+    Shows which broad themes are trending.
 
-    Topics are found by BERTopic which groups similar
-    posts together automatically.
-
-    Example topics:
-      Topic 1: "AI & Technology"   (320 posts)
-      Topic 2: "Finance & Crypto"  (185 posts)
-      Topic 3: "Sports Results"    (210 posts)
-
-    **Note:** Topics update each time you run /trends/process
-    """
-    topics = [
-        {
-            "topic_id":       t["topic_id"],
-            "label":          t["label"],
-            "keywords":       t["keywords"],
-            "document_count": t["document_count"],
-            "examples":       t.get("top_examples", [])[:2],
-        }
-        for t in topic_modeler_summary()
+    Example response:
+    ```
+    [
+      {"label": "Technology & AI",   "keywords": ["#ai", "chatgpt"],
+       "trend_score": 94.5},
+      {"label": "Finance & Crypto",  "keywords": ["#bitcoin"],
+       "trend_score": 72.3},
     ]
+    ```
+    """
+    cache_key = platform or "all"
+
+    if cache_key in _last_trends_cache:
+        topics = _last_trends_cache[cache_key].get("topics", [])
+        return APIResponse(
+            success = True,
+            message = f"{len(topics)} topic clusters (cached)",
+            data    = topics,
+        )
+
+    # Run fresh
+    result = trends_pipeline.detect_from_db(
+        platform  = platform,
+        days_back = days_back,
+    )
+    _last_trends_cache[cache_key] = result
 
     return APIResponse(
         success = True,
-        message = f"Found {len(topics)} topic clusters",
-        data    = {
-            "count":  len(topics),
-            "topics": topics,
-            "note":   "Run POST /trends/process to update topics",
-        }
+        message = f"{len(result.get('topics', []))} topic clusters",
+        data    = result.get("topics", []),
     )
 
 
 @router.get(
     "/anomalies",
     response_model=APIResponse,
-    summary="Get detected trend anomalies (unusual spikes)",
+    summary="Get detected anomalies and spikes",
 )
 def get_anomalies(
-    hours_back: int = Query(
-        default=24,
-        ge=1,
-        le=168,
-        description="How many hours back to look",
-    ),
-    platform: Optional[str] = Query(default=None),
+    hours_back: int = Query(default=24, ge=1, le=168),
 ):
     """
-    Returns keywords/topics with unusual activity spikes.
-
-    An anomaly is when a keyword's frequency is significantly
-    higher than its normal baseline — suggesting a breaking
-    news event, viral content, or sudden controversy.
+    Returns topics with unusually sudden spikes.
+    These could be breaking news, viral events, or bot activity.
 
     Severity levels:
-      low      → slightly unusual
-      medium   → moderately unusual
-      high     → very unusual
-      critical → extremely unusual (major event likely)
+      low:      slight spike above normal
+      medium:   notable spike worth watching
+      high:     significant spike — investigate
+      critical: extreme spike — possibly viral or bot attack
     """
-    anomalies = trends_aggregator.get_anomalies(
-        hours_back = hours_back,
-        platform   = platform,
+    cache_key = "all"
+
+    if cache_key in _last_trends_cache:
+        anomalies = _last_trends_cache[cache_key].get("anomalies", [])
+        return APIResponse(
+            success = True,
+            message = f"{len(anomalies)} anomalies (cached)",
+            data    = anomalies,
+        )
+
+    # Also check DB for stored anomaly trends
+    db_anomalies = trends_aggregator.get_anomalies_summary(
+        hours_back=hours_back
     )
 
     return APIResponse(
         success = True,
-        message = f"Found {len(anomalies)} anomalies in last {hours_back}h",
-        data    = {
-            "count":      len(anomalies),
-            "anomalies":  anomalies,
-            "hours_back": hours_back,
-        }
-    )
-
-
-@router.get(
-    "/keyword-velocity",
-    response_model=APIResponse,
-    summary="Check growth velocity of a specific keyword",
-)
-def get_keyword_velocity(
-    keyword: str = Query(
-        ...,
-        description="Keyword or hashtag to check",
-        example="#AI",
-    ),
-):
-    """
-    Returns real-time velocity data for a specific keyword.
-
-    Velocity = how fast the keyword is growing.
-      +200% means it doubled in the last hour
-      -50%  means it halved
-
-    Also returns counts for 1h, 6h, and 24h windows
-    so you can see the trend pattern.
-
-    Example: /trends/keyword-velocity?keyword=%23AI
-    """
-    result = trends_aggregator.get_keyword_velocity(keyword)
-
-    return APIResponse(
-        success = True,
-        message = (
-            f"Velocity for '{keyword}': "
-            f"{result['direction']} {result['emoji']}"
-        ),
-        data = result,
+        message = f"{len(db_anomalies)} anomalies detected",
+        data    = db_anomalies,
     )
 
 
 @router.get(
     "/history",
     response_model=APIResponse,
-    summary="Get trend score history for a topic",
+    summary="Get historical trend scores for a topic",
 )
 def get_trend_history(
-    topic: str = Query(
-        ...,
-        description="Topic or keyword to get history for",
-        example="bitcoin",
-    ),
-    hours_back: int = Query(
-        default=24,
-        ge=1,
-        le=168,
-        description="How far back to look (hours)",
-    ),
+    topic:     str = Query(description="Topic keyword to look up"),
+    days_back: int = Query(default=7, ge=1, le=90),
 ):
     """
-    Returns the historical trend score timeline for a topic.
-    Used to draw trend history charts in the dashboard.
+    Returns historical trend score data for a specific topic.
+    Used to draw the trend score over time chart.
 
-    Shows how the topic's popularity changed over time —
-    useful to find when it started trending and when it peaked.
+    Example: ?topic=%23AI&days_back=7
+    Returns: list of {timestamp, trend_score, rank} points
     """
     history = trends_aggregator.get_trend_history(
-        topic      = topic,
-        hours_back = hours_back,
+        topic     = topic,
+        days_back = days_back,
     )
 
     return APIResponse(
         success = True,
-        message = f"History for '{topic}': {len(history)} data points",
+        message = f"Found {len(history)} historical data points for '{topic}'",
         data    = {
-            "topic":      topic,
-            "hours_back": hours_back,
-            "count":      len(history),
-            "history":    history,
+            "topic":   topic,
+            "history": history,
         }
     )
 
 
 @router.get(
-    "/summary",
+    "/keyword-test",
     response_model=APIResponse,
-    summary="Get high-level trend summary statistics",
+    summary="Test keyword extraction on custom text",
 )
-def get_summary(
-    hours_back: int = Query(default=24, ge=1, le=168),
+def test_keyword_extraction(
+    text: str = Query(
+        default=(
+            "Artificial Intelligence is transforming every "
+            "industry. #AI #MachineLearning is the future!"
+        ),
+        description="Text to extract keywords from",
+    ),
+    top_n: int = Query(default=10, ge=1, le=30),
 ):
     """
-    Returns summary statistics about current trends.
+    Test endpoint to see what keywords are extracted from any text.
 
-    Includes:
-      - Total number of trending topics detected
-      - Number of anomalies detected
-      - Top trending topic right now
-      - Average velocity across all trends
-      - How many topics are rising vs falling
+    Useful for understanding how the keyword extractor works.
+    Try pasting a social media post and see what it finds!
     """
-    stats = trends_aggregator.get_trend_summary_stats(
-        hours_back=hours_back
-    )
+    from trends.keyword_extractor import keyword_extractor
+
+    # Extract hashtags manually
+    import re
+    hashtags = re.findall(r"#\w+", text)
+
+    # Extract YAKE keywords
+    yake_kws = keyword_extractor.extract_yake(text, top_n=top_n)
 
     return APIResponse(
         success = True,
-        message = "Trend summary statistics",
-        data    = stats,
-    )
-
-
-@router.get(
-    "/platform-split",
-    response_model=APIResponse,
-    summary="Get top trends broken down per platform",
-)
-def get_platform_split(
-    top_n:      int = Query(default=5,  ge=1, le=20),
-    hours_back: int = Query(default=24, ge=1, le=168),
-):
-    """
-    Returns top trends separately for each platform.
-
-    Useful for comparing what's trending on Twitter vs Reddit.
-    Only includes platforms that have trend data.
-    """
-    result = trends_aggregator.get_platform_trends(
-        top_n      = top_n,
-        hours_back = hours_back,
-    )
-
-    return APIResponse(
-        success = True,
-        message = f"Platform trends: {len(result)} platforms",
-        data    = result,
-    )
-
-
-@router.get(
-    "/window-stats",
-    response_model=APIResponse,
-    summary="Get window manager statistics",
-)
-def get_window_stats():
-    """
-    Returns statistics about the in-memory window manager.
-
-    Shows:
-      - How many keywords are currently being tracked
-      - How many are active in each time window
-      - Memory usage estimate
-
-    Useful for debugging and monitoring the trend system.
-    """
-    stats = window_manager.get_window_stats()
-
-    return APIResponse(
-        success = True,
-        message = "Window manager statistics",
+        message = "Keyword extraction test complete",
         data    = {
-            **stats,
-            "note": "Window data is in-memory and resets on restart. "
-                    "Historical trends persist in SQLite.",
+            "input_text":   text,
+            "hashtags_found": hashtags,
+            "yake_keywords": [
+                {
+                    "text":   kw.text,
+                    "score":  kw.score,
+                    "source": kw.source,
+                }
+                for kw in yake_kws
+            ],
         }
     )
 
 
-@router.post(
-    "/refresh",
+@router.delete(
+    "/cache",
     response_model=APIResponse,
-    summary="Trigger immediate trend detection refresh",
+    summary="Clear trend detection cache",
 )
-async def refresh_trends(
-    background_tasks: BackgroundTasks,
-    limit: int = Query(default=300, ge=10, le=1000),
-):
-    """
-    Triggers a fresh trend detection run immediately.
-    Same as the scheduled job but on-demand.
-
-    Use this when:
-      - You just collected new data and want instant trends
-      - You want to force-refresh the trend rankings
-      - You're testing the system
-
-    Runs in the background — check /trends/current after ~30 seconds.
-    """
-    background_tasks.add_task(
-        trends_pipeline.process_new_posts_from_db,
-        limit=limit,
-    )
-
+def clear_cache():
+    """Clears cached results so next request runs fresh detection."""
+    global _last_trends_cache
+    count = len(_last_trends_cache)
+    _last_trends_cache = {}
     return APIResponse(
         success = True,
-        message = "Trend detection refresh triggered",
-        data    = {
-            "status":        "running in background",
-            "limit":         limit,
-            "estimated_time":"10-60 seconds (depends on posts count)",
-            "check_results": "/api/v1/trends/current",
-        }
+        message = f"Cleared {count} cached trend results",
     )

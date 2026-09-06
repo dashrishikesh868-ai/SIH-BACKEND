@@ -1,5 +1,2 @@
-"""
-tests/__init__.py
-------------------
-Test suite for SocialPulse Analytics.
-"""
+# tests/__init__.py
+# Empty file — marks this as a Python package
