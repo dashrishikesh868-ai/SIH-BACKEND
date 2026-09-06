@@ -206,6 +206,21 @@ def collect_youtube() -> None:
     logger.info(f"[YouTube] Job done. Collected {len(all_posts)} comments.")
 
 
+def auto_analyze_new_posts() -> None:
+    """
+    Automatically runs sentiment analysis on newly collected posts.
+    Called every 20 minutes by the scheduler.
+    Processes up to 50 new posts per run.
+    """
+    logger.info("⏰ [Scheduler] Running auto sentiment analysis job...")
+    try:
+        from sentiment.aggregator import sentiment_aggregator
+        count = sentiment_aggregator.analyze_unprocessed_posts(limit=50)
+        logger.info(f"[Sentiment] Auto-analyzed {count} new posts.")
+    except Exception as e:
+        logger.error(f"Auto sentiment analysis failed: {e}")
+
+
 # ── Scheduler setup ───────────────────────────────────────────
 
 # Create background scheduler instance
@@ -223,10 +238,11 @@ def setup_scheduler() -> BackgroundScheduler:
     Returns the configured scheduler (not yet started).
 
     Schedule:
-        Twitter:  every 10 minutes
-        Telegram: every 5 minutes
-        Reddit:   every 15 minutes
-        YouTube:  every 30 minutes
+        Twitter:   every 10 minutes
+        Telegram:  every 5 minutes
+        Reddit:    every 15 minutes
+        YouTube:   every 30 minutes
+        Sentiment: every 20 minutes
     """
     # Twitter — runs every 10 minutes
     scheduler.add_job(
@@ -264,7 +280,16 @@ def setup_scheduler() -> BackgroundScheduler:
         replace_existing=True,
     )
 
-    logger.info("📅 All collection jobs registered with scheduler")
+    # Auto-analyze new posts every 20 minutes
+    scheduler.add_job(
+        func=auto_analyze_new_posts,
+        trigger=IntervalTrigger(minutes=20),
+        id="sentiment_auto_job",
+        name="Auto Sentiment Analysis",
+        replace_existing=True,
+    )
+
+    logger.info("📅 All collection and sentiment jobs registered with scheduler")
     return scheduler
 
 
@@ -274,14 +299,15 @@ def start_scheduler() -> None:
         setup_scheduler()
         scheduler.start()
         logger.success(
-            "🚀 Scheduler started! Data collection running in background."
+            "🚀 Scheduler started! Data collection and sentiment analysis running in background."
         )
         logger.info(
             "Scheduled intervals:\n"
-            "  • Twitter  → every 10 minutes\n"
-            "  • Telegram → every 5 minutes\n"
-            "  • Reddit   → every 15 minutes\n"
-            "  • YouTube  → every 30 minutes"
+            "  • Twitter   → every 10 minutes\n"
+            "  • Telegram  → every 5 minutes\n"
+            "  • Reddit    → every 15 minutes\n"
+            "  • YouTube   → every 30 minutes\n"
+            "  • Sentiment → every 20 minutes"
         )
 
 
@@ -320,6 +346,7 @@ __all__ = [
     "collect_telegram",
     "collect_reddit",
     "collect_youtube",
+    "auto_analyze_new_posts",
     "scheduler",
     "setup_scheduler",
     "start_scheduler",
