@@ -267,6 +267,37 @@ def auto_detect_trends() -> None:
         logger.error(f"Auto trend detection failed: {e}")
 
 
+def auto_run_network_analysis() -> None:
+    """
+    Automatically runs network analysis every 2 hours.
+    Builds the interaction graph from recent posts
+    and detects communities and influencers.
+    Results are cached in network_router._last_analysis_cache.
+    """
+    logger.info(
+        "⏰ [Scheduler] Running auto network analysis job..."
+    )
+    try:
+        from network.pipeline import network_pipeline
+        result = network_pipeline.run_full_analysis(
+            days_back       = 7,
+            run_propagation = False,  # Skip for speed
+            save_to_db      = True,
+        )
+        # Cache in router
+        from gateway.routers.network_router import (
+            _last_analysis_cache
+        )
+        _last_analysis_cache["all"] = result
+        logger.info(
+            f"[Network] Analysis complete: "
+            f"{result.get('total_nodes', 0)} nodes, "
+            f"{result.get('total_edges', 0)} edges"
+        )
+    except Exception as e:
+        logger.error(f"Auto network analysis failed: {e}")
+
+
 # ── Scheduler setup ───────────────────────────────────────────
 
 # Create background scheduler instance
@@ -291,6 +322,7 @@ def setup_scheduler() -> BackgroundScheduler:
         Sentiment:    every 20 minutes
         Demographics: every 30 minutes
         Trends:       every 15 minutes
+        Network:      every 2 hours
     """
     # Twitter — runs every 10 minutes
     scheduler.add_job(
@@ -355,7 +387,16 @@ def setup_scheduler() -> BackgroundScheduler:
         replace_existing=True,
     )
 
-    logger.info("📅 All collection, sentiment, demographic, and trend jobs registered with scheduler")
+    # Auto network analysis every 2 hours
+    scheduler.add_job(
+        func=auto_run_network_analysis,
+        trigger=IntervalTrigger(hours=2),
+        id="network_auto_job",
+        name="Auto Network Analysis",
+        replace_existing=True,
+    )
+
+    logger.info("📅 All collection, sentiment, demographic, trend, and network jobs registered with scheduler")
     return scheduler
 
 
@@ -365,17 +406,17 @@ def start_scheduler() -> None:
         setup_scheduler()
         scheduler.start()
         logger.success(
-            "🚀 Scheduler started! Data collection, sentiment analysis, demographic profiling, and trend detection running in background."
+            "🚀 Scheduler started! Data collection, sentiment analysis, demographic profiling, trend detection, and network analysis running in background."
         )
         logger.info(
             "Scheduled jobs:\n"
-            "  • Twitter     → every 10 minutes\n"
-            "  • Telegram    → every 5 minutes\n"
-            "  • Reddit      → every 15 minutes\n"
-            "  • YouTube     → every 30 minutes\n"
-            "  • Sentiment   → every 20 minutes (auto-analyze)\n"
-            "  • Demographics→ every 30 minutes (auto-profile)\n"
-            "  • Trends      → every 15 minutes (auto-detect)"
+            "  • Twitter      → every 10 minutes\n"
+            "  • Telegram     → every 5 minutes\n"
+            "  • Reddit       → every 15 minutes\n"
+            "  • YouTube      → every 30 minutes\n"
+            "  • Sentiment    → every 20 minutes\n"
+            "  • Demographics → every 30 minutes\n"
+            "  • Network      → every 2 hours"
         )
 
 
@@ -417,6 +458,7 @@ __all__ = [
     "auto_analyze_new_posts",
     "auto_profile_users",
     "auto_detect_trends",
+    "auto_run_network_analysis",
     "scheduler",
     "setup_scheduler",
     "start_scheduler",
