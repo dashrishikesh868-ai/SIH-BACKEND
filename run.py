@@ -34,14 +34,14 @@ def parse_args():
     )
     parser.add_argument(
         "--host",
-        default=os.getenv("APP_HOST", "127.0.0.1"),
-        help="Host to bind to (default: 127.0.0.1)"
+        default=os.getenv("APP_HOST", os.getenv("HOST", "0.0.0.0")),
+        help="Host to bind to (default: 0.0.0.0)"
     )
     parser.add_argument(
         "--port",
         type=int,
-        default=int(os.getenv("APP_PORT", 8000)),
-        help="Port to listen on (default: 8000)"
+        default=int(os.getenv("PORT", os.getenv("APP_PORT", 8000))),
+        help="Port to listen on (default: 8000 or $PORT)"
     )
     parser.add_argument(
         "--no-reload",
