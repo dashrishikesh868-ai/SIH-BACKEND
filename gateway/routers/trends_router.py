@@ -15,7 +15,7 @@ Endpoints:
 
 from fastapi import APIRouter, BackgroundTasks, Query
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from loguru import logger
 
 from shared.schemas import APIResponse
@@ -30,13 +30,8 @@ _last_trends_cache: dict = {}
 
 class DetectRequest(BaseModel):
     """Request body for triggering trend detection."""
-    platform:   Optional[str] = None
-    days_back:  int           = 1
-    top_n:      int           = 20
-    save_to_db: bool          = True
-
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "platform":   "twitter",
                 "days_back":  1,
@@ -44,6 +39,11 @@ class DetectRequest(BaseModel):
                 "save_to_db": True,
             }
         }
+    )
+    platform:   Optional[str] = None
+    days_back:  int           = 1
+    top_n:      int           = 20
+    save_to_db: bool          = True
 
 
 @router.post(

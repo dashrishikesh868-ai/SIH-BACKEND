@@ -21,7 +21,7 @@ PRIVACY NOTE:
 
 from fastapi import APIRouter, BackgroundTasks, Query
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from loguru import logger
 
 from shared.schemas import APIResponse, RawUserProfile
@@ -35,15 +35,8 @@ router = APIRouter()
 
 class UserProfileRequest(BaseModel):
     """Request body for profiling a single user."""
-    user_id_hashed: str
-    platform:       str
-    username:       Optional[str] = None
-    bio:            Optional[str] = None
-    location_raw:   Optional[str] = None
-    follower_count: Optional[int] = None
-
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "user_id_hashed": "abc123def456...",
                 "platform":       "twitter",
@@ -53,6 +46,13 @@ class UserProfileRequest(BaseModel):
                 "follower_count": 1500,
             }
         }
+    )
+    user_id_hashed: str
+    platform:       str
+    username:       Optional[str] = None
+    bio:            Optional[str] = None
+    location_raw:   Optional[str] = None
+    follower_count: Optional[int] = None
 
 
 # ── ENDPOINTS ──────────────────────────────────────────────────

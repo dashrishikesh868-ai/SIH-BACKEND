@@ -4,13 +4,23 @@ Asynchronous MongoDB client using Motor with index management and CRUD helpers.
 
 import os
 from typing import Optional, List, Dict, Any
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
-import pymongo
 from dotenv import load_dotenv
 from tenacity import retry, stop_after_attempt, wait_fixed
 from shared.logger import logger
 
 load_dotenv()
+
+# Check whether motor and pymongo are installed
+try:
+    from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+    import pymongo
+    MOTOR_AVAILABLE = True
+except ImportError:
+    AsyncIOMotorClient = Any  # type: ignore
+    AsyncIOMotorDatabase = Any  # type: ignore
+    pymongo = Any  # type: ignore
+    MOTOR_AVAILABLE = False
+    logger.debug("Motor / PyMongo not installed. MongoDB features will operate in inactive mode.")
 
 # Predefined collection names
 COLLECTION_RAW_POSTS: str = "raw_posts_archive"
@@ -21,7 +31,7 @@ COLLECTION_NETWORK_CACHE: str = "network_cache"
 class MongoDBClient:
     """
     Asynchronous MongoDB client wrapping Motor with automatic index creation
-    and robust error handling.
+    and robust error handling. Operates gracefully when Motor is not installed.
     """
 
     def __init__(self) -> None:
@@ -49,6 +59,10 @@ class MongoDBClient:
         Raises:
             Exception: If connection cannot be established after 3 attempts.
         """
+        if not MOTOR_AVAILABLE:
+            logger.warning("MongoDB connect skipped: motor is not installed.")
+            return
+
         if self._client is not None:
             logger.info("MongoDB client is already connected.")
             return
@@ -98,7 +112,7 @@ class MongoDBClient:
         Returns:
             True if ping succeeds, False otherwise.
         """
-        if self._client is None:
+        if not MOTOR_AVAILABLE or self._client is None:
             return False
         try:
             await self._client.admin.command("ping")
@@ -113,129 +127,112 @@ class MongoDBClient:
 
         Args:
             collection: Name of the target collection.
-            document: Dictionary payload to insert.
+            document: Document payload dictionary.
 
         Returns:
-            String representation of the inserted ObjectId.
+            Inserted document's string ID.
         """
         try:
             result = await self.db[collection].insert_one(document)
             return str(result.inserted_id)
         except Exception as exc:
-            logger.error(f"Error inserting document into {collection}: {exc}")
+            logger.error(f"Error inserting into {collection}: {exc}")
             raise
 
     async def insert_many(
         self, collection: str, documents: List[Dict[str, Any]]
-    ) -> int:
+    ) -> List[str]:
         """
-        Bulk insert a list of documents into a collection.
+        Insert multiple documents into a collection in batch.
 
         Args:
             collection: Name of the target collection.
             documents: List of document dictionaries.
 
         Returns:
-            Number of documents successfully inserted.
+            List of inserted document string IDs.
         """
         if not documents:
-            return 0
+            return []
         try:
             result = await self.db[collection].insert_many(documents, ordered=False)
-            return len(result.inserted_ids)
+            return [str(_id) for _id in result.inserted_ids]
         except Exception as exc:
-            logger.error(f"Error bulk inserting into {collection}: {exc}")
+            logger.error(f"Error inserting many into {collection}: {exc}")
             raise
 
     async def find_one(
         self, collection: str, query: Dict[str, Any]
     ) -> Optional[Dict[str, Any]]:
         """
-        Retrieve a single document matching the query.
+        Find a single document matching a query.
 
         Args:
             collection: Name of the target collection.
-            query: MongoDB query filter.
+            query: MongoDB filter query dictionary.
 
         Returns:
-            Matching document dictionary or None.
+            Matched document or None if not found.
         """
         try:
             return await self.db[collection].find_one(query)
         except Exception as exc:
-            logger.error(f"Error finding document in {collection}: {exc}")
+            logger.error(f"Error querying {collection}: {exc}")
             raise
 
     async def find_many(
         self,
         collection: str,
-        query: Dict[str, Any],
+        query: Optional[Dict[str, Any]] = None,
         limit: int = 100,
-        sort_field: str = "_id",
-        sort_dir: int = -1,
+        sort: Optional[List[tuple]] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Retrieve multiple documents matching the query with sorting and limit.
+        Find multiple documents matching a query.
 
         Args:
             collection: Name of the target collection.
-            query: MongoDB query filter.
-            limit: Maximum documents to retrieve (default: 100).
-            sort_field: Field to sort by (default: '_id').
-            sort_dir: Direction (-1 for DESC, 1 for ASC).
+            query: MongoDB filter query dictionary.
+            limit: Maximum documents to return.
+            sort: Optional sorting criteria.
 
         Returns:
-            List of matching document dictionaries.
+            List of matching documents.
         """
+        query_filter = query if query is not None else {}
         try:
-            cursor = (
-                self.db[collection]
-                .find(query)
-                .sort(sort_field, sort_dir)
-                .limit(limit)
-            )
+            cursor = self.db[collection].find(query_filter)
+            if sort:
+                cursor = cursor.sort(sort)
             return await cursor.to_list(length=limit)
         except Exception as exc:
-            logger.error(f"Error fetching documents from {collection}: {exc}")
+            logger.error(f"Error querying many in {collection}: {exc}")
             raise
 
     async def update_one(
-        self, collection: str, query: Dict[str, Any], update: Dict[str, Any]
+        self,
+        collection: str,
+        query: Dict[str, Any],
+        update: Dict[str, Any],
+        upsert: bool = False,
     ) -> int:
         """
-        Update a single document matching the query.
+        Update a single document matching query.
 
         Args:
             collection: Name of the target collection.
-            query: MongoDB query filter.
-            update: Update operators dictionary (e.g., {'$set': {...}}).
+            query: Filter query.
+            update: Update instructions.
+            upsert: Whether to insert if no match.
 
         Returns:
-            Count of modified documents.
+            Number of modified documents.
         """
         try:
-            result = await self.db[collection].update_one(query, update)
+            result = await self.db[collection].update_one(query, update, upsert=upsert)
             return result.modified_count
         except Exception as exc:
-            logger.error(f"Error updating document in {collection}: {exc}")
-            raise
-
-    async def delete_one(self, collection: str, query: Dict[str, Any]) -> int:
-        """
-        Delete a single document matching the query.
-
-        Args:
-            collection: Name of the target collection.
-            query: MongoDB query filter.
-
-        Returns:
-            Count of deleted documents (0 or 1).
-        """
-        try:
-            result = await self.db[collection].delete_one(query)
-            return result.deleted_count
-        except Exception as exc:
-            logger.error(f"Error deleting document from {collection}: {exc}")
+            logger.error(f"Error updating in {collection}: {exc}")
             raise
 
     async def count(

@@ -17,7 +17,7 @@ Endpoints:
 
 from fastapi import APIRouter, BackgroundTasks, Query
 from typing import Optional, List
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from loguru import logger
 
 from shared.schemas import APIResponse
@@ -36,13 +36,8 @@ _last_analysis_cache: dict = {}
 
 class AnalysisRequest(BaseModel):
     """Request body for triggering network analysis."""
-    platform:        Optional[str] = None
-    days_back:       int           = 7
-    max_posts:       int           = 3000
-    run_propagation: bool          = True
-
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "platform":        "twitter",
                 "days_back":       7,
@@ -50,6 +45,11 @@ class AnalysisRequest(BaseModel):
                 "run_propagation": True,
             }
         }
+    )
+    platform:        Optional[str] = None
+    days_back:       int           = 7
+    max_posts:       int           = 3000
+    run_propagation: bool          = True
 
 
 # ── ENDPOINTS ──────────────────────────────────────────────────

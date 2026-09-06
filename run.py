@@ -16,6 +16,13 @@ import os
 import argparse
 from dotenv import load_dotenv
 
+# Configure stdout encoding for Windows console support
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 # Load .env FIRST before any other imports
 load_dotenv()
 

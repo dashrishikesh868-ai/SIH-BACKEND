@@ -197,4 +197,19 @@ def root() -> Dict[str, Any]:
     }
 
 
-__all__ = ["app"]
+# Router aliases for module exports
+ingestion_router = getattr(app, "ingestion_router", None)
+sentiment_router = getattr(app, "sentiment_router", None)
+demographics_router = demo_router if 'demo_router' in locals() else None
+trends_router = trends_router if 'trends_router' in locals() else None
+network_router = network_router if 'network_router' in locals() else None
+
+__all__ = [
+    "app",
+    "lifespan",
+    "ingestion_router",
+    "sentiment_router",
+    "demographics_router",
+    "trends_router",
+    "network_router",
+]

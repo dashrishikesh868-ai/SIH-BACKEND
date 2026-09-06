@@ -67,6 +67,11 @@ MODEL_SENTIMENT: str = "cardiffnlp/twitter-roberta-base-sentiment-latest"
 MODEL_EMOTION: str = "SamLowe/roberta-base-go_emotions"
 MODEL_EMBEDDINGS: str = "all-MiniLM-L6-v2"
 
+# ── Trend Scoring & Network Propagation ───────────────────────
+EWMA_ALPHA: float = 0.3
+ICM_DEFAULT_PROB: float = 0.1
+ICM_NUM_SIMULATIONS: int = 50
+
 # ── Max posts fetched per API call ────────────────────────────
 MAX_POSTS_PER_FETCH: int = 100
 
@@ -103,4 +108,7 @@ __all__ = [
     "MODEL_EMOTION",
     "MODEL_EMBEDDINGS",
     "MAX_POSTS_PER_FETCH",
+    "EWMA_ALPHA",
+    "ICM_DEFAULT_PROB",
+    "ICM_NUM_SIMULATIONS",
 ]

@@ -19,6 +19,14 @@ import sys
 import subprocess
 from pathlib import Path
 
+# Fix Windows console charmap encoding issues with emojis
+if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 
 def check_package(package_name: str, import_name: str = None) -> bool:
     """

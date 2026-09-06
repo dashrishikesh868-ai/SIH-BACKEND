@@ -137,6 +137,13 @@ class CentralityAnalyzer:
 
         except Exception as e:
             logger.error(f"compute_pagerank failed: {e}")
+            total = G.number_of_nodes()
+            if total > 0:
+                in_degrees = {n: G.in_degree(n) for n in G.nodes()}
+                total_in = sum(in_degrees.values())
+                if total_in > 0:
+                    return {n: round(deg / total_in, 8) for n, deg in in_degrees.items()}
+                return {n: round(1.0 / total, 8) for n in G.nodes()}
             return {}
 
     def compute_betweenness(

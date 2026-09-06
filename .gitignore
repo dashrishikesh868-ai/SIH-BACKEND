@@ -22,6 +22,11 @@ venv.bak/
 logs/
 *.log
 
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
 # ML Model caches & downloads
 model_cache/
 .cache/

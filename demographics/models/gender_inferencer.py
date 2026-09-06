@@ -114,7 +114,14 @@ class GenderInferencer:
         """
         for pronoun in pronouns:
             p = pronoun.lower()
-            if "she" in p or "her" in p:
+            if "they" in p or "them" in p:
+                # Non-binary → we respect this and use "unknown"
+                return {
+                    "gender":     "unknown",
+                    "confidence": 0.90,
+                    "method":     "pronouns_they/them",
+                }
+            elif "she" in p or "her" in p:
                 return {
                     "gender":     "female",
                     "confidence": 0.95,
@@ -125,13 +132,6 @@ class GenderInferencer:
                     "gender":     "male",
                     "confidence": 0.95,
                     "method":     "pronouns_he/him",
-                }
-            elif "they" in p or "them" in p:
-                # Non-binary → we respect this and use "unknown"
-                return {
-                    "gender":     "unknown",
-                    "confidence": 0.90,
-                    "method":     "pronouns_they/them",
                 }
 
         return None

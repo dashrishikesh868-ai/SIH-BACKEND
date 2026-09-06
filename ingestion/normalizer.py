@@ -14,7 +14,14 @@ import re
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
-from langdetect import detect, LangDetectException
+try:
+    from langdetect import detect, LangDetectException
+    LANGDETECT_AVAILABLE = True
+except ImportError:
+    LANGDETECT_AVAILABLE = False
+    detect = None  # type: ignore
+    LangDetectException = Exception  # type: ignore
+
 from loguru import logger
 from shared.schemas import RawPost, EngagementMetrics
 from shared.security import hash_user_id
@@ -26,6 +33,8 @@ def detect_language(text: str) -> Optional[str]:
     Returns language code like 'en', 'es', 'ar', 'fr'.
     Returns None if detection fails or text is too short.
     """
+    if not LANGDETECT_AVAILABLE:
+        return "en"
     try:
         if not text or len(text.strip()) < 10:
             return None
