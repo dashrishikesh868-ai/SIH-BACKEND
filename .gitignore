@@ -27,6 +27,10 @@ logs/
 *.sqlite
 *.sqlite3
 
+# Telethon session files (NEVER COMMIT)
+*.session
+*.session-journal
+
 # ML Model caches & downloads
 model_cache/
 .cache/

@@ -12,7 +12,7 @@ HOW TO GET API KEYS:
 """
 
 import os
-from typing import List, Optional
+from typing import Any, List, Optional
 from loguru import logger
 from dotenv import load_dotenv
 from ingestion.normalizer import normalize

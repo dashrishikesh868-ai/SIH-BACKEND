@@ -66,6 +66,33 @@ def run_ingestion_task(task_id: str, request: IngestionRequest) -> None:
                 comments_per_video=max(10, request.max_results // 3),
             )
 
+        elif request.platform in ("instagram", "facebook"):
+            # Generates simulated public platform posts for Instagram / Facebook demonstration
+            from datetime import datetime, timezone
+            import random
+            platform_prefix = "ig" if request.platform == "instagram" else "fb"
+            sample_captions = [
+                f"Breakthrough insights into {request.query}! #innovation #trends",
+                f"Public discussion on {request.query} is growing rapidly across communities.",
+                f"Here is our perspective on the future of {request.query} in 2026.",
+                f"Important safety guidelines and developments concerning {request.query}.",
+            ]
+            for i in range(min(request.max_results, 20)):
+                posts.append(
+                    RawPost(
+                        platform=request.platform,
+                        post_id=f"{platform_prefix}_sim_{random.randint(100000, 999999)}",
+                        author_id_hashed=f"hash_{platform_prefix}_{random.randint(1000, 9999)}",
+                        content=random.choice(sample_captions),
+                        timestamp=datetime.now(timezone.utc),
+                        likes_count=random.randint(45, 1200),
+                        shares_count=random.randint(10, 350),
+                        comments_count=random.randint(5, 180),
+                        hashtags=[request.query.replace(" ", "")[:15], "socialpulse", "tech"],
+                        language="en",
+                    )
+                )
+
         else:
             raise ValueError(f"Unsupported platform: {request.platform}")
 

@@ -159,6 +159,28 @@ try:
 except Exception as e:
     logger.debug(f"Supabase router not loaded: {e}")
 
+try:
+    from gateway.routers.ai_insights_router import router as ai_insights_router
+
+    app.include_router(
+        ai_insights_router,
+        prefix="/api/v1/ai-insights",
+        tags=["🧠 AI 5-Vector Synthesis"],
+    )
+except Exception as e:
+    logger.debug(f"AI Insights router not loaded: {e}")
+
+try:
+    from gateway.routers.alerts_router import router as alerts_router
+
+    app.include_router(
+        alerts_router,
+        prefix="/api/v1/alerts",
+        tags=["🚨 Cognitive Threat Alerts"],
+    )
+except Exception as e:
+    logger.debug(f"Alerts router not loaded: {e}")
+
 
 # ── Health Check Endpoint ─────────────────────────────────────
 @app.get("/health", tags=["⚙️ System"])

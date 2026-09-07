@@ -248,6 +248,10 @@ def get_audience_stats(
         default=None,
         description="Filter by platform (twitter/reddit/etc.)",
     ),
+    topic: Optional[str] = Query(
+        default=None,
+        description="Filter by topic",
+    ),
     days_back: int = Query(
         default=30,
         ge=1,
