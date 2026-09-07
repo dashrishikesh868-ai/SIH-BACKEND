@@ -143,9 +143,10 @@ def check_env_file():
 
     api_keys = [
         "TWITTER_BEARER_TOKEN",
-        "REDDIT_CLIENT_ID",
+        "FACEBOOK_ACCESS_TOKEN",
         "YOUTUBE_API_KEY",
         "TELEGRAM_API_ID",
+        "REDDIT_CLIENT_ID",
     ]
 
     print("\n  API Keys (optional but needed for data collection):")

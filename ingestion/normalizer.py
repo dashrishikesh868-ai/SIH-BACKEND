@@ -294,6 +294,76 @@ def normalize_youtube_comment(raw: Dict[str, Any]) -> Optional[RawPost]:
         return None
 
 
+def normalize_facebook_post(raw: Dict[str, Any]) -> Optional[RawPost]:
+    """
+    Converts a raw Facebook Graph API post into a normalized RawPost object.
+
+    Args:
+        raw: Dict from Facebook Graph API post or feed item
+    """
+    try:
+        text = raw.get("message") or raw.get("story") or raw.get("content", "")
+        if not text.strip():
+            return None
+
+        author_id = str(raw.get("from", {}).get("id") or raw.get("author_id", "facebook_user"))
+        created_str = raw.get("created_time")
+        collected_at = datetime.now(timezone.utc)
+        if created_str:
+            try:
+                collected_at = datetime.fromisoformat(created_str.replace("Z", "+00:00"))
+            except Exception:
+                pass
+
+        likes = 0
+        reactions = raw.get("reactions", {})
+        if isinstance(reactions, dict):
+            likes = reactions.get("summary", {}).get("total_count", 0)
+        elif isinstance(raw.get("likes"), int):
+            likes = raw.get("likes")
+
+        shares = 0
+        shares_data = raw.get("shares", {})
+        if isinstance(shares_data, dict):
+            shares = shares_data.get("count", 0)
+        elif isinstance(raw.get("shares"), int):
+            shares = raw.get("shares")
+
+        replies = 0
+        comments_data = raw.get("comments", {})
+        if isinstance(comments_data, dict):
+            replies = comments_data.get("summary", {}).get("total_count", 0)
+        elif isinstance(raw.get("comments"), int):
+            replies = raw.get("comments")
+
+        return RawPost(
+            record_id=str(uuid.uuid4()),
+            platform="facebook",
+            collected_at=collected_at,
+            post_id=str(raw.get("id", uuid.uuid4())),
+            user_id_hashed=hash_user_id(author_id),
+            content=text,
+            language=detect_language(text),
+            location_raw=raw.get("place", {}).get("name") if isinstance(raw.get("place"), dict) else None,
+            hashtags=extract_hashtags(text),
+            mentions=extract_mentions(text),
+            engagement=EngagementMetrics(
+                likes=likes,
+                shares=shares,
+                replies=replies,
+            ),
+            media_type="text" if not raw.get("attachments") else "mixed",
+            parent_post_id=raw.get("parent_id"),
+            raw_metadata={
+                "page_name": raw.get("from", {}).get("name"),
+                "permalink_url": raw.get("permalink_url"),
+            },
+        )
+    except Exception as e:
+        logger.error(f"Failed to normalize Facebook post: {e}")
+        return None
+
+
 # ── Master normalize function ─────────────────────────────────
 
 def normalize(raw: Dict[str, Any], platform: str) -> Optional[RawPost]:
@@ -309,6 +379,7 @@ def normalize(raw: Dict[str, Any], platform: str) -> Optional[RawPost]:
         "telegram": normalize_telegram_post,
         "reddit": normalize_reddit_post,
         "youtube": normalize_youtube_comment,
+        "facebook": normalize_facebook_post,
     }
 
     fn = normalizers.get(platform)
@@ -328,5 +399,6 @@ __all__ = [
     "normalize_telegram_post",
     "normalize_reddit_post",
     "normalize_youtube_comment",
+    "normalize_facebook_post",
     "normalize",
 ]

@@ -37,7 +37,7 @@ class RawPost(BaseModel):
     This is the universal format all connectors output.
     """
     record_id: str = Field(default_factory=new_id)
-    platform: Literal["twitter", "telegram", "instagram", "reddit", "youtube"]
+    platform: Literal["twitter", "telegram", "instagram", "reddit", "youtube", "facebook"]
     collected_at: datetime = Field(default_factory=utc_now)
     post_id: str
     user_id_hashed: str  # Always hashed — never store the real raw user ID
@@ -253,7 +253,7 @@ class TaskStatus(BaseModel):
 
 class IngestionRequest(BaseModel):
     """Request body to trigger data collection."""
-    platform: Literal["twitter", "telegram", "reddit", "youtube", "instagram"]
+    platform: Literal["twitter", "telegram", "reddit", "youtube", "instagram", "facebook"]
     query: str = Field(..., min_length=1, description="Search term or channel name")
     max_results: int = Field(default=50, ge=1, le=500)
 

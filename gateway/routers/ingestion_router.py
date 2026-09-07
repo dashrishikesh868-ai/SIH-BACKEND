@@ -17,6 +17,7 @@ from ingestion.connectors.twitter_connector import twitter_connector
 from ingestion.connectors.telegram_connector import telegram_connector
 from ingestion.connectors.reddit_connector import reddit_connector
 from ingestion.connectors.youtube_connector import youtube_connector
+from ingestion.connectors.facebook_connector import facebook_connector
 from ingestion.scheduler import (
     get_recent_posts,
     save_posts_to_db,
@@ -66,10 +67,14 @@ def run_ingestion_task(task_id: str, request: IngestionRequest) -> None:
                 comments_per_video=max(10, request.max_results // 3),
             )
 
-        elif request.platform in ("instagram", "facebook"):
-            # Generates simulated public platform posts for Instagram / Facebook demonstration
+        elif request.platform == "facebook":
+            posts = facebook_connector.fetch_posts(
+                request.query, max_results=request.max_results
+            )
+
+        elif request.platform == "instagram":
+            # Generates simulated public platform posts for Instagram demonstration
             import random
-            platform_prefix = "ig" if request.platform == "instagram" else "fb"
             sample_captions = [
                 f"Breakthrough insights into {request.query}! #innovation #trends",
                 f"Public discussion on {request.query} is growing rapidly across communities.",
@@ -79,15 +84,17 @@ def run_ingestion_task(task_id: str, request: IngestionRequest) -> None:
             for i in range(min(request.max_results, 20)):
                 posts.append(
                     RawPost(
-                        platform=request.platform,
-                        post_id=f"{platform_prefix}_sim_{random.randint(100000, 999999)}",
-                        author_id_hashed=f"hash_{platform_prefix}_{random.randint(1000, 9999)}",
+                        platform="instagram",
+                        post_id=f"ig_sim_{random.randint(100000, 999999)}",
+                        user_id_hashed=f"hash_ig_{random.randint(1000, 9999)}",
                         content=random.choice(sample_captions),
-                        timestamp=datetime.now(timezone.utc),
-                        likes_count=random.randint(45, 1200),
-                        shares_count=random.randint(10, 350),
-                        comments_count=random.randint(5, 180),
-                        hashtags=[request.query.replace(" ", "")[:15], "socialpulse", "tech"],
+                        collected_at=datetime.now(timezone.utc),
+                        engagement=EngagementMetrics(
+                            likes=random.randint(45, 1200),
+                            shares=random.randint(10, 350),
+                            replies=random.randint(5, 180),
+                        ),
+                        hashtags=[f"#{request.query.replace(' ', '')[:15]}", "#socialpulse", "#tech"],
                         language="en",
                     )
                 )

@@ -19,6 +19,7 @@ from ingestion.connectors.twitter_connector import twitter_connector
 from ingestion.connectors.telegram_connector import telegram_connector
 from ingestion.connectors.reddit_connector import reddit_connector
 from ingestion.connectors.youtube_connector import youtube_connector
+from ingestion.connectors.facebook_connector import facebook_connector
 from shared.schemas import RawPost
 
 load_dotenv()
@@ -206,6 +207,22 @@ def collect_youtube() -> None:
     logger.info(f"[YouTube] Job done. Collected {len(all_posts)} comments.")
 
 
+def collect_facebook() -> None:
+    """Fetches Facebook posts for configured topics/pages."""
+    logger.info("⏰ [Scheduler] Running Facebook collection job...")
+    if not facebook_connector.is_available():
+        logger.debug("Facebook collection skipped: token not configured")
+        return
+
+    query = os.getenv("FACEBOOK_QUERY", "AI")
+    posts = facebook_connector.fetch_posts(query, max_results=25)
+
+    if posts:
+        save_posts_to_memory(posts)
+        save_posts_to_db(posts)
+        logger.info(f"[Facebook] Job done. Collected {len(posts)} posts.")
+
+
 def auto_analyze_new_posts() -> None:
     """
     Automatically runs sentiment analysis on newly collected posts.
@@ -360,6 +377,16 @@ def setup_scheduler() -> BackgroundScheduler:
         replace_existing=True,
     )
 
+    # Facebook — runs every 20 minutes if token configured
+    if facebook_connector.is_available():
+        scheduler.add_job(
+            func=collect_facebook,
+            trigger=IntervalTrigger(minutes=20),
+            id="facebook_job",
+            name="Facebook Data Collection",
+            replace_existing=True,
+        )
+
     # Auto-analyze new posts every 20 minutes
     scheduler.add_job(
         func=auto_analyze_new_posts,
@@ -455,6 +482,7 @@ __all__ = [
     "collect_telegram",
     "collect_reddit",
     "collect_youtube",
+    "collect_facebook",
     "auto_analyze_new_posts",
     "auto_profile_users",
     "auto_detect_trends",
