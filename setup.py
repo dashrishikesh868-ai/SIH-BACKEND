@@ -110,8 +110,8 @@ def check_spacy_model():
         spacy.load("en_core_web_sm")
         print("  ✅ spaCy model: en_core_web_sm")
         return True
-    except OSError:
-        print("  ❌ spaCy model NOT downloaded")
+    except (OSError, ImportError, ModuleNotFoundError):
+        print("  ⚠️  spaCy model NOT installed / downloaded (optional)")
         return False
 
 
