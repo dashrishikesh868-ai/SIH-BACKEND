@@ -205,6 +205,7 @@ def health_check() -> Dict[str, Any]:
             "is_supabase": db_info.get("is_supabase", False),
             "dialect": db_info.get("dialect", "sqlite"),
             "target": db_info.get("target", "unknown"),
+            "error": db_info.get("error"),
         },
         "supabase_sdk": supabase_manager.get_status(),
         "scheduler_running": scheduler_running,

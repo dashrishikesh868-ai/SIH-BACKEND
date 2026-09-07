@@ -43,6 +43,17 @@ if DATABASE_URL and "YOUR-PASSWORD" not in DATABASE_URL:
     import re
     DATABASE_URL = re.sub(r":\[(.*?)\]@", r":\1@", DATABASE_URL)
 
+    # Convert direct IPv6-only hostname (db.<project>.supabase.co) to Supabase IPv4 pooler.
+    # Cloud hosts such as Render free-tier do not support IPv6 outbound, which causes direct connection timeouts.
+    direct_match = re.search(r"postgresql://([^:]+):([^@]+)@db\.([a-z0-9]+)\.supabase\.co(?::\d+)?/([^?]+)", DATABASE_URL)
+    if direct_match:
+        user, password, project_ref, dbname = direct_match.groups()
+        region = os.getenv("SUPABASE_REGION", "ap-south-1")
+        pooler_user = f"postgres.{project_ref}" if "." not in user else user
+        # Session pooler on port 5432 provides full IPv4 support and standard PostgreSQL compatibility
+        DATABASE_URL = f"postgresql://{pooler_user}:{password}@aws-0-{region}.pooler.supabase.com:5432/{dbname}"
+        logger.info(f"Direct Supabase host detected; automatically routed via IPv4 pooler (aws-0-{region}.pooler.supabase.com:5432)")
+
     logger.info("Connecting to remote Supabase PostgreSQL database...")
     
     # Supabase requires SSL encryption and handles poolers
@@ -131,11 +142,13 @@ def get_db_info() -> Dict[str, Any]:
     """Returns metadata about the active database connection."""
     dialect = engine.dialect.name
     is_live = False
+    error_detail = None
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
             is_live = True
     except Exception as e:
+        error_detail = str(e)
         logger.error(f"Database ping check failed: {e}")
 
     return {
@@ -143,4 +156,5 @@ def get_db_info() -> Dict[str, Any]:
         "dialect": dialect,
         "connected": is_live,
         "target": "Supabase PostgreSQL" if (IS_SUPABASE or dialect == "postgresql") else DB_PATH,
+        "error": error_detail,
     }
