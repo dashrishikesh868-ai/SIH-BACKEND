@@ -91,6 +91,7 @@ class SentimentResult(BaseModel):
     is_sarcastic: bool = False
     sarcasm_confidence: float = 0.0
     analyzed_at: datetime = Field(default_factory=utc_now)
+    model_version: str = "1.0.0"
 
     @field_validator("polarity_score")
     @classmethod

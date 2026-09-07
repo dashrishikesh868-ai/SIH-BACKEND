@@ -300,7 +300,7 @@ class SentimentPipeline:
                     is_sarcastic=result.is_sarcastic,
                     sarcasm_confidence=result.sarcasm_confidence,
                     analyzed_at=result.analyzed_at,
-                    model_version=result.model_version,
+                    model_version=getattr(result, "model_version", "1.0.0"),
                 )
                 db.add(db_record)
 
