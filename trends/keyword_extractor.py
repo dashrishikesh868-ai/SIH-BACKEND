@@ -31,9 +31,10 @@ from dataclasses import dataclass, field
 
 # Try to import YAKE
 try:
-    import yake
+    import yake  # type: ignore[import-untyped]
     YAKE_AVAILABLE = True
 except ImportError:
+    yake = None  # type: ignore[assignment]
     YAKE_AVAILABLE = False
     logger.warning(
         "YAKE not installed. Run: pip install yake\n"
@@ -42,10 +43,10 @@ except ImportError:
 
 # Try to import KeyBERT
 try:
-    # pyrefly: ignore [missing-import]
-    from keybert import KeyBERT
+    from keybert import KeyBERT  # type: ignore[import-untyped]
     KEYBERT_AVAILABLE = True
 except ImportError:
+    KeyBERT = None  # type: ignore[assignment,misc]
     KEYBERT_AVAILABLE = False
 
 

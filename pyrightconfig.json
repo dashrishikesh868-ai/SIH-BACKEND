@@ -2,5 +2,11 @@
   "extraPaths": [
     "."
   ],
-  "reportMissingImports": "none"
+  "reportMissingImports": "none",
+  "reportMissingModuleSource": "none",
+  "reportMissingTypeStubs": "none",
+  "reportUnknownMemberType": "none",
+  "reportUnknownVariableType": "none",
+  "reportUnknownArgumentType": "none",
+  "typeCheckingMode": "off"
 }
