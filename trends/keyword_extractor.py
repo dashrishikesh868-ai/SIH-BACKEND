@@ -42,6 +42,7 @@ except ImportError:
 
 # Try to import KeyBERT
 try:
+    # pyrefly: ignore [missing-import]
     from keybert import KeyBERT
     KEYBERT_AVAILABLE = True
 except ImportError:
@@ -100,6 +101,19 @@ class KeywordExtractor:
 
         logger.info("KeywordExtractor initialized")
 
+    @staticmethod
+    def _get_post_attr(post, attr_name: str, default=None):
+        """Helper to extract attribute from either a dict or object (supporting text/content aliases)."""
+        if isinstance(post, dict):
+            val = post.get(attr_name, None)
+            if val is None and attr_name == "content":
+                val = post.get("text", default)
+            return val if val is not None else default
+        val = getattr(post, attr_name, None)
+        if val is None and attr_name == "content":
+            val = getattr(post, "text", default)
+        return val if val is not None else default
+
     def _load_yake(self):
         """Load YAKE extractor (lazy loading)."""
         if self._yake_extractor is not None:
@@ -141,10 +155,10 @@ class KeywordExtractor:
 
         for post in posts:
             # Get hashtags from post
-            tags = post.hashtags if hasattr(post, 'hashtags') else []
+            tags = self._get_post_attr(post, 'hashtags', [])
             if not tags:
-                # Also try to extract from content
-                content = getattr(post, 'content', '') or ''
+                # Also try to extract from content / text
+                content = self._get_post_attr(post, 'content', '') or ''
                 tags = re.findall(r"#\w+", content)
 
             for tag in tags:
@@ -158,8 +172,9 @@ class KeywordExtractor:
                 # Track when this hashtag appeared
                 if tag_clean not in hashtag_times:
                     hashtag_times[tag_clean] = []
-                if hasattr(post, 'collected_at') and post.collected_at:
-                    hashtag_times[tag_clean].append(post.collected_at)
+                collected_at = self._get_post_attr(post, 'collected_at', None)
+                if collected_at:
+                    hashtag_times[tag_clean].append(collected_at)
 
         # Convert to ExtractedKeyword objects
         keywords = []
@@ -303,7 +318,7 @@ class KeywordExtractor:
         if use_yake and posts:
             # Combine all post content into one large text
             combined_text = " ".join([
-                getattr(p, 'content', '') or ''
+                self._get_post_attr(p, 'content', '') or ''
                 for p in posts[:500]  # Limit for speed
             ])
 
