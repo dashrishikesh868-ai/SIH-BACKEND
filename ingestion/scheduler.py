@@ -20,6 +20,7 @@ from ingestion.connectors.telegram_connector import telegram_connector
 from ingestion.connectors.reddit_connector import reddit_connector
 from ingestion.connectors.youtube_connector import youtube_connector
 from ingestion.connectors.facebook_connector import facebook_connector
+from ingestion.connectors.instagram_connector import instagram_connector
 from shared.schemas import RawPost
 
 load_dotenv()
@@ -223,6 +224,22 @@ def collect_facebook() -> None:
         logger.info(f"[Facebook] Job done. Collected {len(posts)} posts.")
 
 
+def collect_instagram() -> None:
+    """Fetches Instagram posts/reels for configured topics."""
+    logger.info("⏰ [Scheduler] Running Instagram collection job...")
+    if not instagram_connector.is_available():
+        logger.debug("Instagram collection skipped: token not configured")
+        return
+
+    query = os.getenv("INSTAGRAM_QUERY", "AI")
+    posts = instagram_connector.fetch_posts(query, max_results=25)
+
+    if posts:
+        save_posts_to_memory(posts)
+        save_posts_to_db(posts)
+        logger.info(f"[Instagram] Job done. Collected {len(posts)} posts.")
+
+
 def auto_analyze_new_posts() -> None:
     """
     Automatically runs sentiment analysis on newly collected posts.
@@ -387,6 +404,16 @@ def setup_scheduler() -> BackgroundScheduler:
             replace_existing=True,
         )
 
+    # Instagram — runs every 20 minutes if token configured
+    if instagram_connector.is_available():
+        scheduler.add_job(
+            func=collect_instagram,
+            trigger=IntervalTrigger(minutes=20),
+            id="instagram_job",
+            name="Instagram Data Collection",
+            replace_existing=True,
+        )
+
     # Auto-analyze new posts every 20 minutes
     scheduler.add_job(
         func=auto_analyze_new_posts,
@@ -483,6 +510,7 @@ __all__ = [
     "collect_reddit",
     "collect_youtube",
     "collect_facebook",
+    "collect_instagram",
     "auto_analyze_new_posts",
     "auto_profile_users",
     "auto_detect_trends",

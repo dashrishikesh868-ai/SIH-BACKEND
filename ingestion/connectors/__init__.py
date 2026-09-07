@@ -9,6 +9,7 @@ from ingestion.connectors.telegram_connector import telegram_connector, Telegram
 from ingestion.connectors.reddit_connector import reddit_connector, RedditConnector
 from ingestion.connectors.youtube_connector import youtube_connector, YouTubeConnector
 from ingestion.connectors.facebook_connector import facebook_connector, FacebookConnector
+from ingestion.connectors.instagram_connector import instagram_connector, InstagramConnector
 
 __all__ = [
     "twitter_connector",
@@ -21,4 +22,6 @@ __all__ = [
     "YouTubeConnector",
     "facebook_connector",
     "FacebookConnector",
+    "instagram_connector",
+    "InstagramConnector",
 ]

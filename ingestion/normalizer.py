@@ -364,6 +364,65 @@ def normalize_facebook_post(raw: Dict[str, Any]) -> Optional[RawPost]:
         return None
 
 
+def normalize_instagram_post(raw: Dict[str, Any]) -> Optional[RawPost]:
+    """
+    Converts a raw Instagram Graph API post or media object into a normalized RawPost object.
+
+    Args:
+        raw: Dict from Instagram Graph API media endpoint
+    """
+    try:
+        text = raw.get("caption") or raw.get("content") or ""
+        if not text.strip():
+            return None
+
+        author_id = str(raw.get("username") or raw.get("user_id", "instagram_user"))
+        created_str = raw.get("timestamp") or raw.get("created_time")
+        collected_at = datetime.now(timezone.utc)
+        if created_str:
+            try:
+                collected_at = datetime.fromisoformat(created_str.replace("Z", "+00:00"))
+            except Exception:
+                pass
+
+        likes = raw.get("like_count", raw.get("likes", 0))
+        comments = raw.get("comments_count", raw.get("replies", 0))
+
+        raw_media_type = raw.get("media_type", "IMAGE")
+        media_type = "image"
+        if raw_media_type == "VIDEO":
+            media_type = "video"
+        elif raw_media_type in ("CAROUSEL_ALBUM", "mixed"):
+            media_type = "mixed"
+
+        return RawPost(
+            record_id=str(uuid.uuid4()),
+            platform="instagram",
+            collected_at=collected_at,
+            post_id=str(raw.get("id", uuid.uuid4())),
+            user_id_hashed=hash_user_id(author_id),
+            content=text,
+            language=detect_language(text),
+            location_raw=raw.get("location_raw"),
+            hashtags=extract_hashtags(text),
+            mentions=extract_mentions(text),
+            engagement=EngagementMetrics(
+                likes=likes,
+                shares=raw.get("shares", 0),
+                replies=comments,
+            ),
+            media_type=media_type,
+            parent_post_id=raw.get("parent_id"),
+            raw_metadata={
+                "permalink": raw.get("permalink"),
+                "username": raw.get("username"),
+            },
+        )
+    except Exception as e:
+        logger.error(f"Failed to normalize Instagram post: {e}")
+        return None
+
+
 # ── Master normalize function ─────────────────────────────────
 
 def normalize(raw: Dict[str, Any], platform: str) -> Optional[RawPost]:
@@ -380,6 +439,7 @@ def normalize(raw: Dict[str, Any], platform: str) -> Optional[RawPost]:
         "reddit": normalize_reddit_post,
         "youtube": normalize_youtube_comment,
         "facebook": normalize_facebook_post,
+        "instagram": normalize_instagram_post,
     }
 
     fn = normalizers.get(platform)
@@ -400,5 +460,6 @@ __all__ = [
     "normalize_reddit_post",
     "normalize_youtube_comment",
     "normalize_facebook_post",
+    "normalize_instagram_post",
     "normalize",
 ]

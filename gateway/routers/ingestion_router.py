@@ -18,6 +18,7 @@ from ingestion.connectors.telegram_connector import telegram_connector
 from ingestion.connectors.reddit_connector import reddit_connector
 from ingestion.connectors.youtube_connector import youtube_connector
 from ingestion.connectors.facebook_connector import facebook_connector
+from ingestion.connectors.instagram_connector import instagram_connector
 from ingestion.scheduler import (
     get_recent_posts,
     save_posts_to_db,
@@ -73,31 +74,9 @@ def run_ingestion_task(task_id: str, request: IngestionRequest) -> None:
             )
 
         elif request.platform == "instagram":
-            # Generates simulated public platform posts for Instagram demonstration
-            import random
-            sample_captions = [
-                f"Breakthrough insights into {request.query}! #innovation #trends",
-                f"Public discussion on {request.query} is growing rapidly across communities.",
-                f"Here is our perspective on the future of {request.query} in 2026.",
-                f"Important safety guidelines and developments concerning {request.query}.",
-            ]
-            for i in range(min(request.max_results, 20)):
-                posts.append(
-                    RawPost(
-                        platform="instagram",
-                        post_id=f"ig_sim_{random.randint(100000, 999999)}",
-                        user_id_hashed=f"hash_ig_{random.randint(1000, 9999)}",
-                        content=random.choice(sample_captions),
-                        collected_at=datetime.now(timezone.utc),
-                        engagement=EngagementMetrics(
-                            likes=random.randint(45, 1200),
-                            shares=random.randint(10, 350),
-                            replies=random.randint(5, 180),
-                        ),
-                        hashtags=[f"#{request.query.replace(' ', '')[:15]}", "#socialpulse", "#tech"],
-                        language="en",
-                    )
-                )
+            posts = instagram_connector.fetch_posts(
+                request.query, max_results=request.max_results
+            )
 
         else:
             raise ValueError(f"Unsupported platform: {request.platform}")

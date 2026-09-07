@@ -144,6 +144,7 @@ def check_env_file():
     api_keys = [
         "TWITTER_BEARER_TOKEN",
         "FACEBOOK_ACCESS_TOKEN",
+        "INSTAGRAM_ACCESS_TOKEN",
         "YOUTUBE_API_KEY",
         "TELEGRAM_API_ID",
         "REDDIT_CLIENT_ID",
