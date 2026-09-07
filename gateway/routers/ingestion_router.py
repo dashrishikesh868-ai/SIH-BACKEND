@@ -68,7 +68,6 @@ def run_ingestion_task(task_id: str, request: IngestionRequest) -> None:
 
         elif request.platform in ("instagram", "facebook"):
             # Generates simulated public platform posts for Instagram / Facebook demonstration
-            from datetime import datetime, timezone
             import random
             platform_prefix = "ig" if request.platform == "instagram" else "fb"
             sample_captions = [

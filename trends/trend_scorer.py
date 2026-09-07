@@ -28,7 +28,7 @@ TREND SCORE FORMULA:
 """
 
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Optional
 from loguru import logger
 from dataclasses import dataclass, field
@@ -219,9 +219,9 @@ class TrendScorer:
 
             # Calculate time decay (rough estimate)
             if kw.first_seen:
-                hours_old = (
-                    datetime.utcnow() - kw.first_seen
-                ).total_seconds() / 3600.0
+                now = datetime.now(timezone.utc)
+                first_seen = kw.first_seen if kw.first_seen.tzinfo else kw.first_seen.replace(tzinfo=timezone.utc)
+                hours_old = max(0.0, (now - first_seen).total_seconds() / 3600.0)
             else:
                 hours_old = 1.0
 
